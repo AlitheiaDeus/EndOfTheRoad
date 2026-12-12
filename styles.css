@@ -1,23 +1,23 @@
 :root {
-  --bg-void: #0d0f12;
-  --bg-steel: #121417;
-  --bg-panel: #1a1d22;
-  --bg-raised: #22262d;
-  --bg-inset: #101215;
-  --seam: #333a45;
-  --seam-bright: #485261;
-  --ink: #ece7dc;
-  --ink-dim: #a5a095;
-  --ink-faint: #6f6c64;
+  --bg-void: #0b0407;
+  --bg-steel: #140b10;
+  --bg-panel: #20161b;
+  --bg-raised: #2e2328;
+  --bg-inset: #1a1015;
+  --seam: #3e3338;
+  --seam-bright: #675b61;
+  --ink: #f5e6e2;
+  --ink-dim: #b1a39f;
+  --ink-faint: #7a6d6a;
 
-  --tier-clear: #5fa87b;
-  --tier-strained: #d9a441;
-  --tier-critical: #d96b38;
+  --tier-clear: #06c6ac;
+  --tier-strained: #a7b547;
+  --tier-critical: #dc9d39;
   --tier-breaking: #c94040;
 
-  --atlas-teal: #4e8fa6;
-  --brass: #c79d4b;
-  --plum-mask: #8a6f9e;
+  --atlas-teal: #88c1ff;
+  --brass: #dc9d39;
+  --plum-mask: #459929;
   --rust-red: #b64e3e;
 
   --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
