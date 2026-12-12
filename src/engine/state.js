@@ -52,6 +52,12 @@ export function createInitialState(opts = {}) {
       },
       hygiene: 76,
       equipped_mask: false,
+      equipped_gear: {
+        mask: false,
+        weapon: null,
+        armor: null,
+        shelter: null
+      },
       reputation: {
         checkpoint_union: 10,
         iron_marauders: -5,
@@ -109,10 +115,18 @@ export function exportSaveString(state) {
 export function importSaveString(jsonStr) {
   const parsed = JSON.parse(jsonStr);
   if (!parsed || !parsed.player_state || !parsed.vehicle_state || !parsed.world_state) {
-    throw new Error("Invalid Patchwork Mile save JSON schema.");
+    throw new Error("Invalid Sledline save JSON schema.");
   }
   if (parsed.player_state.reputation && parsed.player_state.reputation.ash_cult === undefined) {
     parsed.player_state.reputation.ash_cult = 0;
+  }
+  if (!parsed.player_state.equipped_gear) {
+    parsed.player_state.equipped_gear = {
+      mask: Boolean(parsed.player_state.equipped_mask),
+      weapon: null,
+      armor: null,
+      shelter: null
+    };
   }
   return parsed;
 }

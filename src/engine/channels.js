@@ -5,6 +5,7 @@ import { CH3_CONDITIONS, OOPSIE_TABLE } from "../data/conditions.js";
 import { ZONES } from "../data/zones.js";
 import { clamp, pushLog } from "./state.js";
 import { damageVehicle, hasItemAnywhere } from "./cargo_barter.js";
+import { startDefensiveRaid } from "./raid.js";
 
 export function effectiveCh1Max(state) {
   const ch1 = state.player_state.channels.ch1_exertion;
@@ -170,7 +171,8 @@ export function advanceTicks(state, ticks = 1, opts = {}) {
       ch2.sources.temperature = Math.max(targetTemp, ch2.sources.temperature - 5);
     }
 
-    const hygDrain = sheltered ? 0.2 : z.ambient_hygiene_drain * (1 - prot * 0.5);
+    const maskFilter = state.player_state.equipped_mask ? 0.7 : 1.0;
+    const hygDrain = sheltered ? 0.2 : z.ambient_hygiene_drain * (1 - prot * 0.5) * maskFilter;
     state.player_state.hygiene = clamp(Math.round((state.player_state.hygiene - hygDrain) * 10) / 10, 0, 100);
 
     for (let i = ch3List.length - 1; i >= 0; i--) {
@@ -283,6 +285,14 @@ export function rollSleepingRoughExposure(state, forcedRoll = null) {
     addCh2Source(state, "shock", 18);
     const dmg = z.patrol_torch_damage || 10;
     damageVehicle(state, dmg, z.patrol_torch_damage ? "orbital patrol torching" : "night scavengers");
+    if (!state.active_raid) {
+      startDefensiveRaid(state, {
+        sourceName: `${z.shortName} Night Ambush`,
+        faction: "iron_marauders",
+        skipTicks: true,
+        withPatrons: false
+      });
+    }
   }
   pushLog(state, `Rough Sleep Exposure: ${entry.msg}`, interrupted ? "danger" : "warn");
   return { ...entry, interrupted };
@@ -292,7 +302,9 @@ export function executeRest(state, mode = "auto", forcedExposureRoll = null) {
   const ch1 = state.player_state.channels.ch1_exertion;
   const ch2 = state.player_state.channels.ch2_acute_stress;
   const isRV = state.vehicle_state.is_live_in_shelter;
-  const hasTent = hasItemAnywhere(state, "tarp_tent");
+  const hasTent =
+    hasItemAnywhere(state, "tarp_tent") ||
+    state.player_state.equipped_gear?.shelter === "tarp_tent";
 
   let resolvedMode = mode;
   if (resolvedMode === "auto") {

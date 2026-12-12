@@ -19,6 +19,7 @@ import { damageVehicle, useItem } from "./cargo_barter.js";
 export function startRaid(state, opts = {}) {
   if (!state.active_stop) return { ok: false, msg: "Must be pulled up at a stop." };
   if (state.active_raid) return { ok: false, msg: "Raid already active." };
+  if (state.active_stop.raided) return { ok: false, msg: "This stop has already been raided clean." };
 
   const stop = state.active_stop;
   const isCp = stop.kind === "checkpoint";
@@ -29,7 +30,7 @@ export function startRaid(state, opts = {}) {
 
   if (hireConvoy) {
     if (state.currencies.kiln_marks < convoyCost) {
-      return { ok: false, msg: `Hiring a raiding convoy requires ${convoyCost} Kiln Marks.` };
+      return { ok: false, msg: `Hiring a raiding convoy requires ${convoyCost} Chits.` };
     }
     state.currencies.kiln_marks -= convoyCost;
   }
@@ -102,6 +103,88 @@ export function startRaid(state, opts = {}) {
   return { ok: true, raid: state.active_raid };
 }
 
+export function startDefensiveRaid(state, opts = {}) {
+  if (state.active_raid) return { ok: false, msg: "Raid already active." };
+
+  const stop = state.active_stop;
+  const z = ZONES[state.world_state.current_zone];
+  const sourceName = opts.sourceName || (stop ? `Defense of ${stop.name}` : `${z.shortName} Night Ambush`);
+  const faction = opts.faction || "iron_marauders";
+
+  const attackers = opts.attackers || [
+    { name: `${z.shortName} Raider`, hp: 36, atk: 10, def: 2 },
+    { name: `${z.shortName} Stalker`, hp: 32, atk: 9, def: 2 }
+  ];
+
+  const enemies = attackers.map((d, idx) => ({
+    id: `e_${idx}`,
+    name: d.name,
+    hp: d.hp,
+    max_hp: d.hp,
+    atk: d.atk,
+    def: d.def,
+    status: "active"
+  }));
+
+  const allies = [];
+  if (stop && opts.withPatrons !== false) {
+    const def = stop.kind === "checkpoint" ? CHECKPOINT : STOP_ARCHETYPES[stop.stop_id];
+    const patronCount = Math.min(2, (def?.defenders || []).length);
+    for (let i = 0; i < patronCount; i++) {
+      const p = def.defenders[i];
+      allies.push({
+        id: `a_${i}`,
+        name: `${p.name} (Patron)`,
+        hp: p.hp,
+        max_hp: p.hp,
+        atk: p.atk,
+        def: p.def,
+        status: "active"
+      });
+    }
+  }
+
+  const manualRoundsTotal = CONFIG.RAID_MANUAL_ROUNDS(enemies.length, allies.length);
+  const ch3SkillPen = getTotalSkillPenalty(state);
+  const maxPlayerHp = Math.max(40, 80 - ch3SkillPen * 2);
+
+  if (!opts.skipTicks) {
+    advanceTicks(state, CONFIG.TICKS_PER_RAID);
+  }
+
+  state.active_raid = {
+    stop_id: stop ? stop.stop_id : null,
+    stop_name: sourceName,
+    faction,
+    is_offensive: false,
+    convoy_hired: false,
+    convoy_initial_allies: allies.length,
+    convoy_payout_marks: 0,
+    betrayed: false,
+    unmasked: false,
+    manual_rounds_total: manualRoundsTotal,
+    current_round: 1,
+    player_hp: maxPlayerHp,
+    player_max_hp: maxPlayerHp,
+    player_guard: false,
+    locked_enemy_id: null,
+    enemies,
+    allies,
+    auto_pause_reason: null,
+    outcome: "ongoing",
+    combat_log: [
+      `Defensive encounter (${sourceName}): ${enemies.length} attackers vs You + ${allies.length} defensive allies -> ${manualRoundsTotal} manual 1v1 round(s).`
+    ]
+  };
+
+  pushLog(
+    state,
+    `Ambush! ${sourceName} (${enemies.length} vs ${1 + allies.length} -> ${manualRoundsTotal} manual rounds).`,
+    "danger"
+  );
+  return { ok: true, raid: state.active_raid };
+}
+
 export function selectRaidTarget(state, enemyId) {
   const raid = state.active_raid;
   if (!raid || raid.outcome !== "ongoing") return { ok: false };
@@ -132,7 +215,7 @@ export function betrayConvoy(state) {
   raid.manual_rounds_total = CONFIG.RAID_MANUAL_ROUNDS(raid.enemies.length, raid.allies.length);
   raid.current_round = 1;
   state.player_state.reputation.iron_marauders -= 20;
-  raid.combat_log.unshift(`MID-RAID BETRAYAL! Turned on hired convoy to defend ${raid.stop_name}! (Red-Axle Rep -20)`);
+  raid.combat_log.unshift(`MID-RAID BETRAYAL! Turned on hired convoy to defend ${raid.stop_name}! (Ropek Crew Rep -20)`);
   pushLog(state, `Betrayed raiding convoy to defend ${raid.stop_name}!`, "atlas");
   return { ok: true };
 }
@@ -179,6 +262,8 @@ export function resolveRaidVictory(state) {
   if (raid.betrayed) {
     state.player_state.reputation[raid.faction] =
       (state.player_state.reputation[raid.faction] || 0) + Math.round(10 * repMult);
+  } else if (!raid.is_offensive) {
+    raid.combat_log.unshift("Defensive victory: no faction reputation penalty.");
   } else if (!state.player_state.equipped_mask || raid.unmasked) {
     state.player_state.reputation[raid.faction] =
       (state.player_state.reputation[raid.faction] || 0) - Math.round(12 * repMult);
@@ -204,8 +289,16 @@ export function resolveRaidVictory(state) {
       awarded.push(basePool[i % basePool.length]);
     }
     raid.combat_log.unshift(
-      `Convoy payout: +${raid.convoy_payout_marks} Marks. Surviving allies: ${survivingAllies}/${raid.convoy_initial_allies} -> your loot share: ${Math.round(shareRatio * 100)}% (${itemCount} items).`
+      `Convoy payout: +${raid.convoy_payout_marks} Chits. Surviving allies: ${survivingAllies}/${raid.convoy_initial_allies} -> your loot share: ${Math.round(shareRatio * 100)}% (${itemCount} items).`
     );
+  }
+
+  if (raid.is_offensive && state.active_stop && state.active_stop.stop_id === raid.stop_id) {
+    state.active_stop.raided = true;
+    const poi = state.current_area?.pois?.find((p) => p.uid === state.active_stop.uid);
+    if (poi && poi.kind !== "checkpoint") {
+      poi.visited_state = { ...state.active_stop, stock: [...(state.active_stop.stock || [])] };
+    }
   }
 
   for (const id of awarded) {
@@ -343,17 +436,28 @@ export function raidTurn(state, action, arg = null) {
   const ch1 = state.player_state.channels.ch1_exertion;
   const ch2Val = recomputeCh2(state);
   const ch4Val = state.player_state.channels.ch4_mental_fortitude.current;
-  const hasMachete = state.player_state.inventory.passenger_go_bag.includes("machete");
+  const hasMachete =
+    state.player_state.equipped_gear?.weapon === "machete" ||
+    state.player_state.inventory.passenger_go_bag.includes("machete");
+  const hasArmor =
+    state.player_state.equipped_gear?.armor === "shield_plate" ||
+    state.player_state.inventory.passenger_go_bag.includes("shield_plate");
   const skillPen = getTotalSkillPenalty(state);
   const ch2Penalty = Math.max(0, Math.floor((ch2Val - 35) / 15)) * (ch4Val >= 70 ? 0.65 : 1.0);
   const atkBase = 13 + (hasMachete ? 6 : 0) - Math.round(skillPen * 0.5 + ch2Penalty);
 
   if (action === "strike") {
+    const exhausted = ch1.current < 5;
     spendCh1(state, 7);
-    const dmg = Math.max(5, atkBase - target.def + Math.floor(Math.random() * 5));
+    if (exhausted) addCh2Source(state, "breath", 8);
+    const mult = exhausted ? 0.65 : 1.0;
+    const dmg = Math.max(4, Math.round(atkBase * mult) - target.def + Math.floor(Math.random() * 5));
     target.hp = Math.max(0, target.hp - dmg);
-    raid.combat_log.unshift(`You strike ${target.name} for ${dmg} dmg (${target.hp}/${target.max_hp} HP).`);
+    raid.combat_log.unshift(`You strike ${target.name} for ${dmg} dmg${exhausted ? " (exhausted)" : ""} (${target.hp}/${target.max_hp} HP).`);
   } else if (action === "heavy") {
+    if (ch1.current < 10) {
+      return { ok: false, msg: "Too winded for Heavy Blow (need >=10 Exertion; use Guard to catch breath)." };
+    }
     spendCh1(state, 16);
     const dmg = Math.max(8, Math.round(atkBase * 1.55) - target.def + Math.floor(Math.random() * 6));
     target.hp = Math.max(0, target.hp - dmg);
@@ -381,6 +485,11 @@ export function raidTurn(state, action, arg = null) {
       state.player_state.inventory.passenger_go_bag.splice(idx, 1);
       target.hp = Math.max(0, target.hp - 20);
       raid.combat_log.unshift(`Discharged High-Draw Battery Cell at ${target.name} (-20 EMP dmg)!`);
+    } else if (itemId === "bandage") {
+      const res = useItem(state, "passenger_go_bag", idx);
+      if (!res.ok) state.player_state.inventory.passenger_go_bag.splice(idx, 1);
+      raid.player_hp = Math.min(raid.player_max_hp, raid.player_hp + 12);
+      raid.combat_log.unshift(`Wrapped Field Bandage mid-duel (+12 HP -> ${raid.player_hp}/${raid.player_max_hp}).`);
     } else {
       useItem(state, "passenger_go_bag", idx);
       raid.combat_log.unshift(`Used Go-Bag ${ITEMS[itemId].name} mid-duel.`);
@@ -396,7 +505,7 @@ export function raidTurn(state, action, arg = null) {
     return { ok: true };
   }
 
-  const rawEnemyDmg = Math.max(2, target.atk + Math.floor(Math.random() * 4) - (raid.player_guard ? 6 : 1));
+  const rawEnemyDmg = Math.max(2, target.atk + Math.floor(Math.random() * 4) - (raid.player_guard ? 6 : 1) - (hasArmor ? 3 : 0));
   const enemyDmg = raid.player_guard ? Math.max(1, Math.floor(rawEnemyDmg * 0.45)) : rawEnemyDmg;
   raid.player_guard = false;
   raid.player_hp = Math.max(0, raid.player_hp - enemyDmg);
@@ -404,8 +513,7 @@ export function raidTurn(state, action, arg = null) {
 
   const z = ZONES[state.world_state.current_zone];
   if (z?.patrol_torch_damage && enemyDmg >= 12) {
-    const hasShield = state.player_state.inventory.passenger_go_bag.includes("shield_plate");
-    const hullScorch = hasShield ? 4 : 8;
+    const hullScorch = hasArmor ? 4 : 8;
     damageVehicle(state, hullScorch, "hostile plasma crossfire");
     raid.combat_log.unshift(`Enemy plasma fire scorched your parked rig (-${hullScorch} Integrity).`);
   }

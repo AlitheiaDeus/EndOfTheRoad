@@ -13,7 +13,7 @@ import {
   rollOopsie,
   spendCh1
 } from "./channels.js";
-import { handleVehicleDestruction, removeItemAnywhere } from "./cargo_barter.js";
+import { computeBarterValue, handleVehicleDestruction, removeItemAnywhere } from "./cargo_barter.js";
 
 export function generateArea(state, allowCheckpoint = false) {
   const ws = state.world_state;
@@ -222,19 +222,27 @@ export function enterStop(state, poiUid) {
   }
 
   const def = STOP_ARCHETYPES[poi.stop_id];
-  state.active_stop = {
-    uid: poi.uid,
-    kind: poi.kind,
-    stop_id: def.id,
-    name: def.name,
-    faction: def.faction,
-    archetype: def.archetype,
-    stock: [...def.stock],
-    scavenged: false,
-    inspected: false,
-    clue_rolled: false
-  };
-  if (poi.kind === "landmark") {
+  if (poi.visited_state) {
+    state.active_stop = {
+      ...poi.visited_state,
+      stock: [...poi.visited_state.stock]
+    };
+  } else {
+    state.active_stop = {
+      uid: poi.uid,
+      kind: poi.kind,
+      stop_id: def.id,
+      name: def.name,
+      faction: def.faction,
+      archetype: def.archetype,
+      stock: [...def.stock],
+      scavenged: false,
+      inspected: false,
+      raided: false,
+      clue_rolled: false
+    };
+  }
+  if (poi.kind === "landmark" && !poi.visited_state) {
     addCh4Delta(state, 10);
     if (state.world_state.active_landmark_target?.id === def.id) {
       state.world_state.active_landmark_target = null;
@@ -244,16 +252,28 @@ export function enterStop(state, poiUid) {
   return { ok: true };
 }
 
+export function syncActiveStopToPoi(state) {
+  if (!state.active_stop || !state.current_area) return;
+  const poi = state.current_area.pois.find((p) => p.uid === state.active_stop.uid);
+  if (poi && poi.kind !== "checkpoint") {
+    poi.visited_state = {
+      ...state.active_stop,
+      stock: [...(state.active_stop.stock || [])]
+    };
+  }
+}
+
 export function leaveStop(state) {
   if (!state.active_stop) return { ok: false };
   if (state.active_raid) return { ok: false, msg: "Cannot leave during an active raid." };
+  syncActiveStopToPoi(state);
   const name = state.active_stop.name;
   state.active_stop = null;
   pushLog(state, `Pulled back onto the road from ${name}.`, "normal");
   return { ok: true };
 }
 
-export function enterCheckpoint(state, method = "marks") {
+export function enterCheckpoint(state, method = "marks", offerEntries = []) {
   const cp = CHECKPOINT;
   if (!state.active_stop || state.active_stop.kind !== "checkpoint") {
     return { ok: false, msg: "Not at a Checkpoint gate." };
@@ -262,7 +282,7 @@ export function enterCheckpoint(state, method = "marks") {
 
   if (method === "reputation") {
     if ((state.player_state.reputation.checkpoint_union || 0) < cp.rep_threshold) {
-      return { ok: false, msg: `Requires ${cp.rep_threshold}+ Kilnwall Union reputation.` };
+      return { ok: false, msg: `Requires ${cp.rep_threshold}+ Grind Authority reputation.` };
     }
   } else if (method === "permit") {
     if (!removeItemAnywhere(state, "transit_permit")) {
@@ -270,9 +290,28 @@ export function enterCheckpoint(state, method = "marks") {
     }
   } else if (method === "marks") {
     if (state.currencies.kiln_marks < cp.toll_marks) {
-      return { ok: false, msg: `Need ${cp.toll_marks} Kiln Marks.` };
+      return { ok: false, msg: `Need ${cp.toll_marks} Chits.` };
     }
     state.currencies.kiln_marks -= cp.toll_marks;
+  } else if (method === "barter") {
+    if (!Array.isArray(offerEntries) || offerEntries.length === 0) {
+      return { ok: false, msg: `Select cargo worth at least ${cp.toll_barter_value} trade value.` };
+    }
+    let total = 0;
+    for (const e of offerEntries) {
+      const id = state.player_state.inventory[e.container]?.[e.index];
+      if (!id) return { ok: false, msg: "Invalid offered item." };
+      total += computeBarterValue(state, id, null, true);
+    }
+    if (total < cp.toll_barter_value) {
+      return { ok: false, msg: `Barter tariff too low (${total} vs ${cp.toll_barter_value} required).` };
+    }
+    const byCont = { passenger_go_bag: [], vehicle_trunk: [] };
+    for (const e of offerEntries) byCont[e.container].push(e.index);
+    for (const cKey of ["passenger_go_bag", "vehicle_trunk"]) {
+      byCont[cKey].sort((a, b) => b - a);
+      for (const idx of byCont[cKey]) state.player_state.inventory[cKey].splice(idx, 1);
+    }
   } else if (method === "labor") {
     spendCh1(state, cp.labor_exertion_cost);
     advanceTicks(state, 2);
@@ -289,7 +328,7 @@ export function enterCheckpoint(state, method = "marks") {
 
 export function crossCheckpointToNextZone(state) {
   if (!state.active_stop || state.active_stop.kind !== "checkpoint" || !state.active_stop.entered_gate) {
-    return { ok: false, msg: "Clear the Kilnwall Gate entry check first." };
+    return { ok: false, msg: "Clear the Skardgrind Gate entry check first." };
   }
   const ws = state.world_state;
   ws.zone_cycle_index = (ws.zone_cycle_index + 1) % ZONE_ORDER.length;
@@ -305,7 +344,7 @@ export function crossCheckpointToNextZone(state) {
   advanceTicks(state, CONFIG.TICKS_PER_AREA_TRAVEL);
   state.current_area = generateArea(state, false);
   ws.weather = state.current_area.weather;
-  pushLog(state, `Crossed Kilnwall Gate into ${ZONES[nextZoneId].name}!`, "atlas");
+  pushLog(state, `Crossed Skardgrind Gate into ${ZONES[nextZoneId].name}!`, "atlas");
   return { ok: true, nextZone: nextZoneId };
 }
 
@@ -392,7 +431,7 @@ export function useStopService(state, serviceId) {
     const inv = state.player_state.inventory;
     if (inv.vehicle_trunk.length < veh.trunk_slots) inv.vehicle_trunk.push(reward);
     else if (inv.passenger_go_bag.length < veh.passenger_slots) inv.passenger_go_bag.push(reward);
-    pushLog(state, `Worked a haul/pest shift: earned 14 Kiln Marks + ${ITEMS[reward].name}.`, "good");
+    pushLog(state, `Worked a haul/pest shift: earned 14 Chits + ${ITEMS[reward].name}.`, "good");
     return { ok: true };
   }
 
@@ -400,9 +439,9 @@ export function useStopService(state, serviceId) {
     if (state.vehicle_state.integrity >= veh.max_integrity) {
       return { ok: false, msg: "Vehicle integrity is already full." };
     }
-    const costItem = removeItemAnywhere(state, "scrap_metal");
+    const costItem = removeItemAnywhere(state, "scrap_metal") || removeItemAnywhere(state, "spare_parts");
     if (!costItem && state.currencies.kiln_marks < 12) {
-      return { ok: false, msg: "Need 1 Scrap Metal or 12 Kiln Marks for shop weld." };
+      return { ok: false, msg: "Need 1 Scrap/Spare Parts or 12 Chits for shop weld." };
     }
     if (!costItem) state.currencies.kiln_marks -= 12;
     spendCh1(state, 10);
@@ -415,8 +454,11 @@ export function useStopService(state, serviceId) {
     if (state.player_state.channels.ch3_bodily_toll.length === 0) {
       return { ok: false, msg: "No active Ch3 Bodily Toll tokens." };
     }
-    if (state.currencies.kiln_marks < 10) return { ok: false, msg: "Medic asks 10 Kiln Marks." };
-    state.currencies.kiln_marks -= 10;
+    const medTrade = removeItemAnywhere(state, "bandage") || removeItemAnywhere(state, "antiseptic");
+    if (!medTrade && state.currencies.kiln_marks < 10) {
+      return { ok: false, msg: "Medic asks 1 Bandage/Antiseptic or 10 Chits." };
+    }
+    if (!medTrade) state.currencies.kiln_marks -= 10;
     for (const tok of state.player_state.channels.ch3_bodily_toll) tok.treated = true;
     recomputeCh2(state);
     pushLog(state, "Field medic dressed all active wounds (penalties halved, healing 2x).", "good");

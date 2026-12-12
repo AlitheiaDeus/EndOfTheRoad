@@ -2,7 +2,7 @@ export const ITEMS = {
   bandage: {
     id: "bandage", name: "Field Bandage", category: "medical", base_value: 12,
     usable_in_combat: true, treatment_for: ["trauma"],
-    desc: "Treats Deep Laceration, Cracked Rib, or Plasma Burn; gives +12 duel poise."
+    desc: "Treats Deep Laceration, Cracked Rib, or Plasma Burn; restores +12 duel HP."
   },
   splint: {
     id: "splint", name: "Aluminum Splint", category: "medical", base_value: 16,
@@ -17,7 +17,7 @@ export const ITEMS = {
   painkiller: {
     id: "painkiller", name: "Willow-Sal Painkiller", category: "medical", base_value: 14,
     usable_in_combat: true, treatment_for: ["neuro"],
-    desc: "Suppresses 25 Ch2 Acute Stress for 6 ticks and treats Anomalous Vertigo."
+    desc: "Suppresses 25 Ch2 Acute Stress for 6 ticks and treats Gravity Vertigo."
   },
   stim_ampoule: {
     id: "stim_ampoule", name: "Camphor Stim Ampoule", category: "stim", base_value: 20,
@@ -67,17 +67,17 @@ export const ITEMS = {
   flare: {
     id: "flare", name: "Magnesium Flare", category: "combat", base_value: 15,
     usable_in_combat: true,
-    desc: "Blinds duel opponent (+18 duel damage/stun) or aids clean retreat."
+    desc: "Blinds duel opponent (+18 duel damage & guard) or aids clean retreat."
   },
   machete: {
     id: "machete", name: "Leaf-Spring Machete", category: "weapon", base_value: 28,
-    usable_in_combat: false,
-    desc: "Passive +6 melee strike power when kept in Go-Bag."
+    usable_in_combat: false, equip_slot: "weapon",
+    desc: "Equippable melee blade (+6 strike power when equipped or in Go-Bag)."
   },
   gun_oil: {
     id: "gun_oil", name: "Refined Gun Oil", category: "mech", base_value: 16,
     usable_in_combat: false,
-    desc: "Prized in dustbowls; cleans jammed gear or trades high in Wild West."
+    desc: "Prized in dry dust; maintains gear or trades high across Drogue Basin."
   },
   tobacco_flask: {
     id: "tobacco_flask", name: "Spiced Spirits & Cut", category: "morale", base_value: 17,
@@ -96,38 +96,38 @@ export const ITEMS = {
   },
   tarp_tent: {
     id: "tarp_tent", name: "Oiled Canvas Tarp-Tent", category: "shelter", base_value: 32,
-    usable_in_combat: false,
-    desc: "Carried in Go-Bag or Trunk: protects outdoor rest from the Exposure Table."
+    usable_in_combat: false, equip_slot: "shelter",
+    desc: "Protects outdoor rest from the Exposure Table when carried or strapped to rig."
   },
   cloth_mask: {
     id: "cloth_mask", name: "Stitched Road Mask", category: "concealment", base_value: 20,
-    usable_in_combat: false,
-    desc: "Hides identity during raids so faction reputation does not drop unless captured."
+    usable_in_combat: false, equip_slot: "mask",
+    desc: "Equippable face wrap: hides identity during raids and cuts airborne spore/smoke drift."
   },
   transit_permit: {
     id: "transit_permit", name: "Stamped Transit Permit", category: "permit", base_value: 30,
     usable_in_combat: false,
-    desc: "Grants free passage through Kilnwall Gate Checkpoints."
+    desc: "Grants free passage through Skardgrind Gate Checkpoints."
   },
   xenotech_relay: {
     id: "xenotech_relay", name: "Vitreous Relay Coil", category: "relic", base_value: 52,
     usable_in_combat: false,
-    desc: "Rare landmark salvage coveted by traders and Union clerks alike."
+    desc: "Rare landmark salvage coveted by traders and Authority clerks alike."
   },
   ritual_relic: {
-    id: "ritual_relic", name: "Ashen Censer Relic", category: "relic", base_value: 28,
+    id: "ritual_relic", name: "Muro Censer Relic", category: "relic", base_value: 28,
     usable_in_combat: false,
-    desc: "Carved brass shrine offering; prized across Cultist Territories."
+    desc: "Carved brass shrine offering; prized across Muro Parish."
   },
   scrap_electronics: {
     id: "scrap_electronics", name: "Salvaged Circuit Board", category: "tech", base_value: 22,
     usable_in_combat: false,
-    desc: "Clean silicon and copper traces; repairs +16 Vehicle Integrity or trades high on the Alien Frontier."
+    desc: "Clean silicon and copper traces; repairs +16 Vehicle Integrity or trades high in Valkavarde."
   },
   bio_sample: {
     id: "bio_sample", name: "Sealed Bio-Sample Vial", category: "science", base_value: 24,
     usable_in_combat: false,
-    desc: "Cryo-stoppered tissue culture sought by frontier xenobiologists."
+    desc: "Cryo-stoppered tissue culture sought by frontier surveyors."
   },
   battery_cell: {
     id: "battery_cell", name: "High-Draw Battery Cell", category: "tech", base_value: 26,
@@ -136,7 +136,7 @@ export const ITEMS = {
   },
   shield_plate: {
     id: "shield_plate", name: "Composite Shield Plate", category: "mech", base_value: 30,
-    usable_in_combat: false,
-    desc: "Bolts onto chassis for +42 Vehicle Integrity; buffers plasma scorching while carried in Go-Bag."
+    usable_in_combat: false, equip_slot: "armor",
+    desc: "Equip as chest armor (-3 incoming raid dmg, cuts plasma scorch) or bolt onto hull (+42 Integrity)."
   }
 };

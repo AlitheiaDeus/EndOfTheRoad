@@ -29,17 +29,69 @@ export function removeItemAnywhere(state, itemId) {
 }
 
 export function toggleMask(state) {
-  if (!state.player_state.equipped_mask && !hasItemAnywhere(state, "cloth_mask")) {
+  if (!state.player_state.equipped_gear) {
+    state.player_state.equipped_gear = { mask: false, weapon: null, armor: null, shelter: null };
+  }
+  if (!state.player_state.equipped_mask && !hasItemAnywhere(state, "cloth_mask") && !state.player_state.equipped_gear.mask) {
     return { ok: false, msg: "No Stitched Road Mask in Go-Bag or Trunk." };
   }
   state.player_state.equipped_mask = !state.player_state.equipped_mask;
+  state.player_state.equipped_gear.mask = state.player_state.equipped_mask;
   pushLog(
     state,
     state.player_state.equipped_mask
-      ? "Equipped Stitched Road Mask (raids conceal faction identity)."
+      ? "Equipped Stitched Road Mask (conceals faction identity & filters airborne spores)."
       : "Removed Road Mask.",
     "normal"
   );
+  return { ok: true };
+}
+
+export function equipGear(state, containerKey, index) {
+  const bag = state.player_state.inventory[containerKey];
+  if (!bag || index < 0 || index >= bag.length) return { ok: false, msg: "Item not found." };
+  const itemId = bag[index];
+  const item = ITEMS[itemId];
+  if (!item?.equip_slot) return { ok: false, msg: `${item?.name || "Item"} cannot be equipped.` };
+  if (!state.player_state.equipped_gear) {
+    state.player_state.equipped_gear = { mask: Boolean(state.player_state.equipped_mask), weapon: null, armor: null, shelter: null };
+  }
+  const slot = item.equip_slot;
+  if (slot === "mask") {
+    state.player_state.equipped_mask = true;
+    state.player_state.equipped_gear.mask = true;
+    pushLog(state, `Equipped ${item.name} over face.`, "good");
+    return { ok: true };
+  }
+  const prev = state.player_state.equipped_gear[slot];
+  bag.splice(index, 1);
+  if (prev) bag.push(prev);
+  state.player_state.equipped_gear[slot] = itemId;
+  pushLog(state, `Equipped ${item.name} in ${slot} slot.`, "good");
+  return { ok: true };
+}
+
+export function unequipGear(state, slot) {
+  if (!state.player_state.equipped_gear) return { ok: false };
+  if (slot === "mask") {
+    state.player_state.equipped_mask = false;
+    state.player_state.equipped_gear.mask = false;
+    pushLog(state, "Removed Road Mask.", "normal");
+    return { ok: true };
+  }
+  const itemId = state.player_state.equipped_gear[slot];
+  if (!itemId) return { ok: false, msg: "Slot is already empty." };
+  const veh = VEHICLES[state.vehicle_state.chassis_id];
+  const inv = state.player_state.inventory;
+  if (inv.passenger_go_bag.length < veh.passenger_slots) {
+    inv.passenger_go_bag.push(itemId);
+  } else if (inv.vehicle_trunk.length < veh.trunk_slots) {
+    inv.vehicle_trunk.push(itemId);
+  } else {
+    return { ok: false, msg: "No free Go-Bag or Trunk slot to stow gear." };
+  }
+  state.player_state.equipped_gear[slot] = null;
+  pushLog(state, `Stowed ${ITEMS[itemId].name}.`, "normal");
   return { ok: true };
 }
 
@@ -290,7 +342,7 @@ export function computeBarterValue(state, itemId, stopObj, isSellingToNpc = true
 
 export function executeBarter(state, offerEntries, askItemIds, laborExertion = 0) {
   if (!state.active_stop || state.active_stop.kind === "checkpoint") {
-    return { ok: false, msg: "Use Kiln Marks inside Checkpoints." };
+    return { ok: false, msg: "Use Chits inside Skardgrind Gate." };
   }
   const stopObj = state.active_stop;
   let offerTotal = laborExertion > 0 ? Math.round(laborExertion * 0.75) : 0;
@@ -300,9 +352,12 @@ export function executeBarter(state, offerEntries, askItemIds, laborExertion = 0
     offerTotal += computeBarterValue(state, id, stopObj, true);
   }
 
+  const tempStock = [...stopObj.stock];
   let askTotal = 0;
   for (const id of askItemIds) {
-    if (!stopObj.stock.includes(id)) return { ok: false, msg: `${ITEMS[id]?.name} unavailable.` };
+    const idx = tempStock.indexOf(id);
+    if (idx === -1) return { ok: false, msg: `${ITEMS[id]?.name} unavailable.` };
+    tempStock.splice(idx, 1);
     askTotal += computeBarterValue(state, id, stopObj, false);
   }
 
@@ -358,7 +413,7 @@ export function executeBarter(state, offerEntries, askItemIds, laborExertion = 0
 
 export function checkpointAction(state, action, arg) {
   if (!state.active_stop || state.active_stop.kind !== "checkpoint" || !state.active_stop.entered_gate) {
-    return { ok: false, msg: "Must be inside Kilnwall Gate." };
+    return { ok: false, msg: "Must be inside Skardgrind Gate." };
   }
   const cur = state.currencies;
   const veh = VEHICLES[state.vehicle_state.chassis_id];
@@ -370,7 +425,7 @@ export function checkpointAction(state, action, arg) {
     const marks = Math.max(4, Math.round(ITEMS[id].base_value * 0.9));
     state.player_state.inventory[container].splice(index, 1);
     cur.kiln_marks += marks;
-    pushLog(state, `Sold ${ITEMS[id].name} for ${marks} Kiln Marks.`, "good");
+    pushLog(state, `Sold ${ITEMS[id].name} for ${marks} Chits.`, "good");
     return { ok: true };
   }
 
@@ -378,7 +433,7 @@ export function checkpointAction(state, action, arg) {
     const item = ITEMS[arg];
     if (!item) return { ok: false };
     const cost = Math.round(item.base_value * 1.15);
-    if (cur.kiln_marks < cost) return { ok: false, msg: `Need ${cost} Kiln Marks.` };
+    if (cur.kiln_marks < cost) return { ok: false, msg: `Need ${cost} Chits.` };
     if (state.player_state.inventory.vehicle_trunk.length < veh.trunk_slots) {
       state.player_state.inventory.vehicle_trunk.push(arg);
     } else if (state.player_state.inventory.passenger_go_bag.length < veh.passenger_slots) {
@@ -387,7 +442,7 @@ export function checkpointAction(state, action, arg) {
       return { ok: false, msg: "All cargo slots full." };
     }
     cur.kiln_marks -= cost;
-    pushLog(state, `Bought ${item.name} for ${cost} Kiln Marks.`, "good");
+    pushLog(state, `Bought ${item.name} for ${cost} Chits.`, "good");
     return { ok: true };
   }
 
@@ -397,7 +452,7 @@ export function checkpointAction(state, action, arg) {
     const tradeIn = Math.round(veh.price * 0.5);
     const net = Math.max(0, target.price - tradeIn);
     if (cur.kiln_marks + cur.union_scrip < net) {
-      return { ok: false, msg: `Need ${net} Marks/Scrip (after ${tradeIn} trade-in).` };
+      return { ok: false, msg: `Need ${net} Chits/Tags (after ${tradeIn} trade-in).` };
     }
     let rem = net;
     const fromMarks = Math.min(cur.kiln_marks, rem);
@@ -421,7 +476,7 @@ export function checkpointAction(state, action, arg) {
       is_live_in_shelter: target.is_live_in_shelter,
       mounts: []
     };
-    pushLog(state, `Purchased ${target.name} chassis for ${net} Marks!`, "atlas");
+    pushLog(state, `Purchased ${target.name} chassis for ${net} Chits!`, "atlas");
     return { ok: true };
   }
 
@@ -431,7 +486,7 @@ export function checkpointAction(state, action, arg) {
     }
     const m = MOUNTS[arg];
     if (!m || state.vehicle_state.mounts.includes(arg)) return { ok: false };
-    if (cur.kiln_marks < m.price) return { ok: false, msg: `Need ${m.price} Kiln Marks.` };
+    if (cur.kiln_marks < m.price) return { ok: false, msg: `Need ${m.price} Chits.` };
     cur.kiln_marks -= m.price;
     state.vehicle_state.mounts.push(arg);
     pushLog(state, `Installed ${m.name} on Live-In RV.`, "good");
@@ -439,7 +494,7 @@ export function checkpointAction(state, action, arg) {
   }
 
   if (action === "clinic_heal") {
-    if (cur.kiln_marks < 22) return { ok: false, msg: "Civic Clinic costs 22 Kiln Marks." };
+    if (cur.kiln_marks < 22) return { ok: false, msg: "Civic Clinic costs 22 Chits." };
     cur.kiln_marks -= 22;
     state.player_state.channels.ch3_bodily_toll = [];
     state.player_state.channels.ch2_acute_stress.acute_pain = 0;
@@ -449,7 +504,7 @@ export function checkpointAction(state, action, arg) {
   }
 
   if (action === "inn_sleep") {
-    if (cur.kiln_marks < 14) return { ok: false, msg: "Walled Inn costs 14 Kiln Marks." };
+    if (cur.kiln_marks < 14) return { ok: false, msg: "Walled Inn costs 14 Chits." };
     cur.kiln_marks -= 14;
     state.player_state.hygiene = Math.min(100, state.player_state.hygiene + 30);
     executeRest(state, "inn");
@@ -457,11 +512,11 @@ export function checkpointAction(state, action, arg) {
   }
 
   if (action === "exchange_scrip") {
-    if (cur.kiln_marks < 10) return { ok: false, msg: "Need 10 Kiln Marks to mint Union Scrip." };
+    if (cur.kiln_marks < 10) return { ok: false, msg: "Need 10 Chits to mint Authority Tags." };
     cur.kiln_marks -= 10;
     cur.union_scrip += 12;
     state.player_state.reputation.checkpoint_union += 2;
-    pushLog(state, "Exchanged 10 Marks for 12 Union Scrip (+2 Union Rep).", "good");
+    pushLog(state, "Exchanged 10 Chits for 12 Authority Tags (+2 Authority Rep).", "good");
     return { ok: true };
   }
 

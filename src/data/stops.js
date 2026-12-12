@@ -68,7 +68,7 @@ export const STOP_ARCHETYPES = {
     stock: ["cloth_mask", "flare", "machete", "scrap_metal", "painkiller"],
     price_bias: { ration_pack: 1.55, hot_ration: 1.65, ammo_box: 1.35 },
     defenders: [
-      { name: "Red-Axle Bruiser", hp: 42, atk: 11, def: 3 },
+      { name: "Ropek Bruiser", hp: 42, atk: 11, def: 3 },
       { name: "Ice Scav", hp: 33, atk: 9, def: 2 },
       { name: "Sledge Sentry", hp: 46, atk: 10, def: 4 }
     ],
@@ -171,7 +171,7 @@ export const STOP_ARCHETYPES = {
   quarantine_barricade: {
     id: "quarantine_barricade",
     name: "Quarantine Barricade",
-    npc: "Sgt. Vane (Triage Lead)",
+    npc: "Sgt. Okafor (Triage Lead)",
     faction: "checkpoint_union",
     archetype: "medic",
     vignette: "barricade",
@@ -265,7 +265,7 @@ export const STOP_ARCHETYPES = {
   zealot_patrol: {
     id: "zealot_patrol",
     name: "Zealot Torch Patrol",
-    npc: "Preacher Kael",
+    npc: "Deacon Marek",
     faction: "ash_cult",
     archetype: "patrol",
     vignette: "camp",
@@ -339,7 +339,7 @@ export const STOP_ARCHETYPES = {
   silent_obelisk: {
     id: "silent_obelisk",
     name: "Silent Resonance Obelisk",
-    npc: "Dr. Kess (Xenobiologist)",
+    npc: "Dr. Halden (Surveyor)",
     faction: "frontier_folk",
     archetype: "science",
     vignette: "obelisk",
@@ -524,8 +524,8 @@ export const STOP_ARCHETYPES = {
   },
   marauder_camp: {
     id: "marauder_camp",
-    name: "Red-Axle Outrider Camp",
-    npc: "Red-Axle Quartermaster",
+    name: "Ropek Outrider Camp",
+    npc: "Ropek Quartermaster",
     faction: "iron_marauders",
     archetype: "raiders",
     vignette: "camp",
@@ -535,9 +535,9 @@ export const STOP_ARCHETYPES = {
     stock: ["cloth_mask", "ammo_box", "machete", "flare", "tobacco_flask"],
     price_bias: { jerrycan: 1.5, ammo_box: 1.4, canteen_full: 1.5 },
     defenders: [
-      { name: "Red-Axle Captain", hp: 50, atk: 13, def: 4 },
-      { name: "Red-Axle Gunner", hp: 40, atk: 11, def: 3 },
-      { name: "Red-Axle Knife", hp: 34, atk: 10, def: 2 }
+      { name: "Ropek Captain", hp: 50, atk: 13, def: 4 },
+      { name: "Ropek Gunner", hp: 40, atk: 11, def: 3 },
+      { name: "Ropek Knife", hp: 34, atk: 10, def: 2 }
     ],
     loot: ["ammo_box", "cloth_mask", "machete", "jerrycan", "xenotech_relay"]
   },
@@ -545,7 +545,7 @@ export const STOP_ARCHETYPES = {
   // Unique Landmark Set-Pieces (One per Zone)
   salt_dredge_ostrov: {
     id: "salt_dredge_ostrov",
-    name: "Salt-Dredge Ostrov (Landmark)",
+    name: "Kaarivesi Salt-Dredge (Landmark)",
     npc: "Old Dredge Archive",
     faction: "checkpoint_union",
     archetype: "landmark",
@@ -564,7 +564,7 @@ export const STOP_ARCHETYPES = {
   },
   bramwell_conservatory: {
     id: "bramwell_conservatory",
-    name: "Bramwell Conservatory (Landmark)",
+    name: "Rootstock Glasshouse (Landmark)",
     npc: "Botanical Vault",
     faction: "frontier_folk",
     archetype: "landmark",
@@ -583,7 +583,7 @@ export const STOP_ARCHETYPES = {
   },
   quarantine_hospital: {
     id: "quarantine_hospital",
-    name: "Mercy Quarantine Ward (Landmark)",
+    name: "Kovcal Triage Block (Landmark)",
     npc: "Wing Chief",
     faction: "checkpoint_union",
     archetype: "landmark",
@@ -602,7 +602,7 @@ export const STOP_ARCHETYPES = {
   },
   ashen_cathedral: {
     id: "ashen_cathedral",
-    name: "Ashen Bell Cathedral (Landmark)",
+    name: "Muro Bell-House (Landmark)",
     npc: "High Cantor",
     faction: "ash_cult",
     archetype: "landmark",
@@ -621,7 +621,7 @@ export const STOP_ARCHETYPES = {
   },
   glass_monolith: {
     id: "glass_monolith",
-    name: "Harmonic Glass Monolith (Landmark)",
+    name: "Valkavarde Cairn (Landmark)",
     npc: "Observatory Node",
     faction: "frontier_folk",
     archetype: "landmark",
@@ -640,7 +640,7 @@ export const STOP_ARCHETYPES = {
   },
   orbital_citadel_spire: {
     id: "orbital_citadel_spire",
-    name: "Orbital Relay Spire (Landmark)",
+    name: "Drega Relay Tower (Landmark)",
     npc: "Resistance Recon",
     faction: "checkpoint_union",
     archetype: "landmark",
@@ -660,7 +660,7 @@ export const STOP_ARCHETYPES = {
   },
   sunken_colosseum: {
     id: "sunken_colosseum",
-    name: "Sunken Colosseum (Landmark)",
+    name: "Drogue Pit (Landmark)",
     npc: "Ringmaster Ledger",
     faction: "iron_marauders",
     archetype: "landmark",
@@ -682,16 +682,16 @@ export const STOP_ARCHETYPES = {
 
 export const CHECKPOINT = {
   id: "checkpoint_kilnwall",
-  name: "Kilnwall Gate (Fortified Checkpoint)",
+  name: "Skardgrind Gate (Border Checkpoint)",
   faction: "checkpoint_union",
   vignette: "checkpoint",
   toll_marks: 40,
   toll_barter_value: 35,
   rep_threshold: 15,
   labor_exertion_cost: 28,
-  desc: "Reinforced slag-concrete walls sealing off macro-zones. Trade here uses Kiln Marks & Union Scrip, unlocking chassis upgrades, clinic beds, and safe lodging.",
+  desc: "Reinforced slag-concrete walls sealing off macro-zones. Trade here uses Chits & Tags, unlocking chassis upgrades, clinic beds, and safe lodging.",
   defenders: [
-    { name: "Kilnwall Pikeman", hp: 52, atk: 12, def: 5 },
+    { name: "Skardgrind Pikeman", hp: 52, atk: 12, def: 5 },
     { name: "Gate Carbineer", hp: 48, atk: 13, def: 4 },
     { name: "Tower Spotter", hp: 42, atk: 11, def: 3 }
   ],

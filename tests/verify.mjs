@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { CONFIG } from "../src/config.js";
 import { DATA, ZONES, ZONE_ORDER, STOP_ARCHETYPES, ITEMS, CH3_CONDITIONS } from "../src/data/index.js";
 import { ENGINE } from "../src/engine/index.js";
-import { renderStatusIcon, TIER_COLORS } from "../assets/icons.js";
+import { renderStatusIcon, renderItemIcon, renderFactionIcon, TIER_COLORS } from "../assets/icons.js";
+import { renderPlayerSprite, renderEnemySprite, renderVehicleThumbSvg } from "../assets/sprites.js";
 import { buildVignetteSvg } from "../assets/vignettes.js";
 import { createCruiseRenderer } from "../assets/cruise_art.js";
 
@@ -201,11 +202,33 @@ test("Ratio-locked 1v1 raids, mask concealment, betrayal, and zone mechanics", (
   assert.equal(resTravel.ok, true);
   assert.equal(resTravel.travelTicks, 3);
 
-  // 5. Alien Occupation patrol torching on rough sleep
+  // 5. Alien Occupation patrol torching on rough sleep + defensive ambush raid
   const occState = ENGINE.createInitialState({ zone: "alien_occupation" });
   const intBefore = occState.vehicle_state.integrity;
   ENGINE.executeRest(occState, "rough", 0.1);
   assert.equal(occState.vehicle_state.integrity, intBefore - 24);
+  assert.ok(occState.active_raid, "Rough-sleep ambush should launch defensive raid");
+  assert.equal(occState.active_raid.is_offensive, false);
+  for (const e of occState.active_raid.enemies) e.hp = 1;
+  while (occState.active_raid.outcome === "ongoing") {
+    const nextEnemy = occState.active_raid.enemies.find((e) => e.status === "active");
+    ENGINE.selectRaidTarget(occState, nextEnemy.id);
+    ENGINE.raidTurn(occState, "strike");
+  }
+  assert.equal(occState.active_raid.outcome, "victory");
+
+  // 6. Checkpoint Barter Tariff entry
+  const cpState = ENGINE.createInitialState({ zone: "frosted_over" });
+  cpState.world_state.zone_area_index = cpState.world_state.zone_length + 1;
+  cpState.current_area = ENGINE.generateArea(cpState, true);
+  ENGINE.enterStop(cpState, cpState.current_area.pois[0].uid);
+  const badTariff = ENGINE.enterCheckpoint(cpState, "barter", [{ container: "passenger_go_bag", index: 0 }]);
+  assert.equal(badTariff.ok, false);
+  cpState.player_state.inventory.vehicle_trunk.push("xenotech_relay");
+  const relayIdx = cpState.player_state.inventory.vehicle_trunk.length - 1;
+  const goodTariff = ENGINE.enterCheckpoint(cpState, "barter", [{ container: "vehicle_trunk", index: relayIdx }]);
+  assert.equal(goodTariff.ok, true);
+  assert.equal(cpState.active_stop.entered_gate, true);
 });
 
 test("Visual asset builders generate valid SVG without engine imports", () => {
@@ -230,10 +253,40 @@ test("Visual asset builders generate valid SVG without engine imports", () => {
     skyBot: "#222",
     roadColor: "#333"
   });
-  assert.ok(cpSvg.includes("KILNWALL GATE"));
+  assert.ok(cpSvg.includes("SKARDGRIND GATE"));
   const renderer = createCruiseRenderer();
   renderer.initParticles();
   assert.equal(renderer.particles.length, 42);
+
+  // Verify all 28 item icons, layered player sprite, enemy sprite, and vehicle thumbs
+  for (const itemId of Object.keys(ITEMS)) {
+    const svg = renderItemIcon(itemId);
+    assert.ok(svg.includes("<svg") && svg.includes("</svg>"), `Invalid item icon for ${itemId}`);
+  }
+  const pSvg = renderPlayerSprite({ pose: "combat", mask: true, weapon: "machete", armor: "shield_plate", injured: true });
+  assert.ok(pSvg.includes("layer-mask") && pSvg.includes("layer-armor") && pSvg.includes("layer-injury"));
+  assert.ok(renderEnemySprite({ name: "Ropek Bruiser" }).includes("<svg"));
+  assert.ok(renderVehicleThumbSvg("live_in_rv", ["roof_solar"]).includes("<svg"));
+});
+
+test("Gameplay fixes: stop state persists on leave/re-enter, gear equips cleanly, raided stops stay raided", () => {
+  const s = ENGINE.createInitialState({ zone: "frosted_over" });
+  const poi = s.current_area.pois[0];
+  ENGINE.enterStop(s, poi.uid);
+  ENGINE.useStopService(s, "scavenge");
+  ENGINE.syncActiveStopToPoi(s);
+  assert.equal(s.active_stop.scavenged, true);
+  ENGINE.leaveStop(s);
+  ENGINE.enterStop(s, poi.uid);
+  assert.equal(s.active_stop.scavenged, true, "Re-entering stop must not reset scavenged flag");
+
+  // Equip weapon & armor
+  s.player_state.inventory.passenger_go_bag.push("machete");
+  const mIdx = s.player_state.inventory.passenger_go_bag.length - 1;
+  assert.equal(ENGINE.equipGear(s, "passenger_go_bag", mIdx).ok, true);
+  assert.equal(s.player_state.equipped_gear.weapon, "machete");
+  assert.equal(ENGINE.unequipGear(s, "weapon").ok, true);
+  assert.equal(s.player_state.equipped_gear.weapon, null);
 });
 
 test("Zero browser persistence (no localStorage, sessionStorage, or cookies) and clean favicon", () => {

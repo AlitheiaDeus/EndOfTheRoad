@@ -3,102 +3,84 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Patchwork Mile — Road-Survival Sim</title>
-<link rel="icon" href="./favicon.ico" sizes="any">
+<title>Sledline — Road-Survival Sim</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231b232a'/%3E%3Cpath d='M5 22 L27 22' stroke='%23c95126' stroke-width='3'/%3E%3Ccircle cx='11' cy='21' r='4' fill='%23eef8fc' stroke='%231b232a' stroke-width='1.5'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23eef8fc' stroke='%231b232a' stroke-width='1.5'/%3E%3Cpath d='M9 17 L14 10 L23 12 L24 17 Z' fill='%237eb2cc'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <div id="app">
-  <!-- Top Bar: Brand + Phased SVG Status Icons + Actions -->
-  <header id="top-bar">
-    <div class="brand-cluster">
-      <div>
-        <div class="brand-title">Patchwork Mile</div>
+  <!-- Full-Width Stage Viewport with Floating Essential HUD -->
+  <section id="viewport-panel">
+    <canvas id="cruise-canvas"></canvas>
+    <div id="vignette-stage"></div>
+
+    <!-- Floating Top-Left: Sledline Title + Zone + Clock -->
+    <div class="hud-float hud-top-left">
+      <span class="hud-brand">SLEDLINE</span>
+      <span class="hud-pill hud-zone-pill" id="hud-zone">Listsal · Area 1/7</span>
+      <span class="hud-pill" id="hud-clock">Day 1 · 08:00</span>
+      <span class="hud-pill" id="viewport-weather">Driving Sleet</span>
+    </div>
+
+    <!-- Floating Top-Right: Currencies + Quick Mask + Save -->
+    <div class="hud-float hud-top-right">
+      <span class="hud-pill hud-currency" id="hud-currencies" title="Used inside Skardgrind Gate">Chits: 25 · Tags: 0</span>
+      <button id="btn-toggle-mask" class="wada-btn btn-sm" title="Toggle Stitched Road Mask">Mask: OFF</button>
+      <button id="btn-open-save" class="wada-btn btn-sm">Save / New</button>
+    </div>
+
+    <!-- Floating Bottom-Left: Active Rig / Mode Badge -->
+    <div class="hud-float hud-bot-left">
+      <span class="hud-pill hud-mode-pill" id="viewport-badge">CRUISE · Delivery Moped</span>
+    </div>
+
+    <!-- Floating Bottom-Right: 6 Phased Status Sprite Icons -->
+    <div class="hud-float hud-bot-right" id="status-strip"></div>
+  </section>
+
+  <!-- Tabbed Command Deck (Everything else: Movement/Stop, Cargo/Gear, Rig/Stats, Factions/Log) -->
+  <main id="command-deck">
+    <nav class="deck-tabs" id="deck-tabs">
+      <button class="deck-tab active" data-deck-tab="road" id="tab-btn-road">Road &amp; Stops</button>
+      <button class="deck-tab" data-deck-tab="cargo" id="tab-btn-cargo">Cargo &amp; Gear</button>
+      <button class="deck-tab" data-deck-tab="rig" id="tab-btn-rig">Rig &amp; Status</button>
+      <button class="deck-tab" data-deck-tab="factions" id="tab-btn-factions">Factions &amp; Log</button>
+      <div class="deck-tab-spacer"></div>
+      <div class="deck-quick-care" id="quick-care-bar"></div>
+    </nav>
+
+    <section class="deck-body" id="deck-body">
+      <div class="deck-pane active" id="pane-road">
+        <div id="context-panel-body"></div>
       </div>
-      <span class="brand-sub" id="hud-clock">Tick 0 · Day 1 · 08:00</span>
-      <span class="brand-sub" id="hud-zone">Permafrost · Area 1/7</span>
-    </div>
-
-    <div class="status-strip" id="status-strip">
-      <!-- Populated dynamically with 6 Phased SVG Icons -->
-    </div>
-
-    <div class="header-actions">
-      <span class="currency-pill" id="hud-currencies" title="Used inside Gated Checkpoints">Marks: 25 · Scrip: 0</span>
-      <button id="btn-toggle-mask" class="btn-sm" title="Equip or remove Mask from inventory">Mask: OFF</button>
-      <button id="btn-open-cargo" class="btn-sm">Cargo (Go-Bag / Trunk)</button>
-      <button id="btn-open-save" class="btn-sm">Save / New Run</button>
-    </div>
-  </header>
-
-  <!-- Main 2-Column Workspace -->
-  <main id="main-grid">
-    <section class="left-column">
-      <!-- Cruise / Vignette Viewport -->
-      <div id="viewport-panel">
-        <canvas id="cruise-canvas"></canvas>
-        <div id="vignette-stage"></div>
-        <div class="viewport-hud-badge" id="viewport-badge">CRUISE · Delivery Moped</div>
-        <div class="viewport-hud-right" id="viewport-weather">Weather: Driving Sleet</div>
+      <div class="deck-pane" id="pane-cargo">
+        <div id="cargo-tab-body"></div>
       </div>
-
-      <!-- Context Deck: Cruise Detection Panel OR Stop Interaction Panel -->
-      <div class="panel" id="context-panel">
-        <div class="panel-header">
-          <span id="context-panel-title">Roadside Detection</span>
-          <span id="context-panel-sub">Select a stop or roll forward</span>
+      <div class="deck-pane" id="pane-rig">
+        <div id="rig-summary-body"></div>
+      </div>
+      <div class="deck-pane" id="pane-factions">
+        <div class="factions-log-grid">
+          <div id="rep-strip"></div>
+          <div class="log-panel">
+            <div class="section-head">
+              <span>Field Log</span>
+              <span id="log-count-badge">0 entries</span>
+            </div>
+            <div class="log-list" id="log-list"></div>
+          </div>
         </div>
-        <div class="panel-body" id="context-panel-body"></div>
       </div>
     </section>
-
-    <aside class="right-column">
-      <!-- Rig, Shelter, & Channel 3 Token Stack -->
-      <div class="panel">
-        <div class="panel-header">
-          <span>Rig &amp; Active Conditions</span>
-          <span id="rig-tier-badge">Delivery Moped</span>
-        </div>
-        <div class="panel-body" id="rig-summary-body"></div>
-      </div>
-
-      <!-- Field Log -->
-      <div class="panel">
-        <div class="panel-header">
-          <span>Field Log</span>
-          <span id="log-count-badge">0 entries</span>
-        </div>
-        <div class="panel-body">
-          <div class="log-list" id="log-list"></div>
-        </div>
-      </div>
-    </aside>
   </main>
-
-  <!-- Bottom Quick-Care & Reputation Strip -->
-  <footer id="bottom-bar">
-    <div class="quick-strip" id="quick-care-bar"></div>
-    <div class="rep-strip" id="rep-strip"></div>
-  </footer>
 </div>
 
-<!-- Cargo Split Modal -->
-<div class="modal-backdrop" id="cargo-modal">
-  <div class="modal-box">
-    <div class="modal-header">
-      <span>Cargo Manifest — Passenger Go-Bag vs. Vehicle Trunk</span>
-      <button id="btn-close-cargo" class="btn-sm">Close</button>
-    </div>
-    <div class="modal-body" id="cargo-modal-body"></div>
-  </div>
-</div>
-
-<!-- Ratio-Locked 1v1 Raid Modal -->
+<!-- Ratio-Locked 1v1 Raid Modal (with 2D Layered Sprite Arena) -->
 <div class="modal-backdrop" id="raid-modal">
-  <div class="modal-box">
+  <div class="modal-box modal-wide">
     <div class="modal-header">
       <span id="raid-modal-title">Ratio-Locked Raid Encounter</span>
-      <button id="btn-close-raid" class="btn-sm" disabled>In Combat</button>
+      <button id="btn-close-raid" class="wada-btn btn-sm" disabled>In Combat</button>
     </div>
     <div class="modal-body" id="raid-modal-body"></div>
   </div>
@@ -109,7 +91,7 @@
   <div class="modal-box">
     <div class="modal-header">
       <span>Save / Export / Import State JSON</span>
-      <button id="btn-close-save" class="btn-sm">Close</button>
+      <button id="btn-close-save" class="wada-btn btn-sm">Close</button>
     </div>
     <div class="modal-body" id="save-modal-body"></div>
   </div>
