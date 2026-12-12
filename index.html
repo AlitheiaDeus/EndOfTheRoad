@@ -1,0 +1,4724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Patchwork Mile — Road-Survival Sim</title>
+<style>
+  :root {
+    --bg-void: #0d0f12;
+    --bg-steel: #121417;
+    --bg-panel: #1a1d22;
+    --bg-raised: #22262d;
+    --bg-inset: #101215;
+    --seam: #333a45;
+    --seam-bright: #485261;
+    --ink: #ece7dc;
+    --ink-dim: #a5a095;
+    --ink-faint: #6f6c64;
+
+    --tier-clear: #5fa87b;
+    --tier-strained: #d9a441;
+    --tier-critical: #d96b38;
+    --tier-breaking: #c94040;
+
+    --atlas-teal: #4e8fa6;
+    --brass: #c79d4b;
+    --plum-mask: #8a6f9e;
+    --rust-red: #b64e3e;
+
+    --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg-void);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    overflow: hidden;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    background: var(--bg-raised);
+    border: 1px solid var(--seam-bright);
+    border-radius: var(--radius-sm);
+    padding: 6px 11px;
+    transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  button:hover:not(:disabled) {
+    background: #2b303a;
+    border-color: #677487;
+  }
+  button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+  button.btn-primary {
+    background: #27444f;
+    border-color: var(--atlas-teal);
+    color: #eaf4f7;
+  }
+  button.btn-primary:hover:not(:disabled) {
+    background: #305563;
+  }
+  button.btn-brass {
+    background: #3d3119;
+    border-color: var(--brass);
+    color: #f6e7c4;
+  }
+  button.btn-brass:hover:not(:disabled) {
+    background: #4e3f21;
+  }
+  button.btn-danger {
+    background: #451e1e;
+    border-color: var(--tier-breaking);
+    color: #f7dddd;
+  }
+  button.btn-danger:hover:not(:disabled) {
+    background: #5a2626;
+  }
+  button.btn-mask {
+    background: #2e2536;
+    border-color: var(--plum-mask);
+    color: #eadff5;
+  }
+  button.btn-sm {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  /* App Shell */
+  #app {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    height: 100vh;
+    max-width: 1480px;
+    margin: 0 auto;
+    background: var(--bg-steel);
+    border-left: 1px solid var(--seam);
+    border-right: 1px solid var(--seam);
+  }
+
+  /* Top Telemetry + Phased Icons Header */
+  #top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--seam);
+  }
+
+  .brand-cluster {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-title {
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    padding: 2px 7px;
+    border-radius: var(--radius-sm);
+  }
+
+  .status-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .phased-icon-card {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 9px;
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    cursor: help;
+    transition: border-color 140ms ease, background 140ms ease;
+    position: relative;
+  }
+  .phased-icon-card:hover {
+    border-color: var(--seam-bright);
+    background: #171a1f;
+  }
+  .phased-icon-card svg {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .phased-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .phased-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-dim);
+  }
+  .phased-tier {
+    font-size: 11px;
+    font-weight: 700;
+    font-family: var(--font-mono);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .currency-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    background: #231d13;
+    border: 1px solid #6b5528;
+    color: #ecd194;
+  }
+
+  /* Main Workspace */
+  #main-grid {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 10px;
+    padding: 10px 14px;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .left-column {
+    display: grid;
+    grid-template-rows: 270px 1fr;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .right-column {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 11px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--seam);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-dim);
+    flex-shrink: 0;
+  }
+  .panel-body {
+    padding: 10px 12px;
+    overflow-y: auto;
+    min-height: 0;
+    flex: 1;
+  }
+
+  /* Viewport (Cruise Canvas OR Static Stop Vignette) */
+  #viewport-panel {
+    position: relative;
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  #cruise-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #vignette-stage {
+    position: absolute;
+    inset: 0;
+    display: none;
+    background: var(--bg-inset);
+  }
+  #vignette-stage.active {
+    display: block;
+  }
+  #vignette-stage svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .viewport-hud-badge {
+    position: absolute;
+    top: 9px;
+    left: 10px;
+    background: rgba(16, 18, 21, 0.88);
+    border: 1px solid var(--seam-bright);
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink);
+    pointer-events: none;
+  }
+  .viewport-hud-right {
+    position: absolute;
+    top: 9px;
+    right: 10px;
+    background: rgba(16, 18, 21, 0.88);
+    border: 1px solid var(--seam-bright);
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+    pointer-events: none;
+  }
+
+  /* Detection & Stop Action Panels */
+  .poi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 8px;
+  }
+  .poi-card {
+    background: var(--bg-raised);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+  }
+  .poi-card.landmark-card {
+    border-color: var(--atlas-teal);
+    background: #18252b;
+  }
+  .poi-card.checkpoint-card {
+    border-color: var(--brass);
+    background: #241f15;
+  }
+  .poi-title {
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .poi-tag {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    color: var(--ink-dim);
+    text-transform: uppercase;
+  }
+  .poi-desc {
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .travel-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed var(--seam);
+    align-items: center;
+  }
+
+  /* Stop Tabs */
+  .tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--seam);
+    padding-bottom: 8px;
+  }
+  .tab-btn {
+    padding: 4px 10px;
+    font-size: 12px;
+    background: var(--bg-inset);
+    border-color: var(--seam);
+    color: var(--ink-dim);
+  }
+  .tab-btn.active {
+    background: #273742;
+    border-color: var(--atlas-teal);
+    color: var(--ink);
+  }
+
+  /* Barter dual tray */
+  .barter-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .barter-col {
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    padding: 8px;
+  }
+  .barter-col h4 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-dim);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 3px;
+    background: var(--bg-panel);
+    border: 1px solid var(--seam);
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .item-row.selected {
+    border-color: var(--atlas-teal);
+    background: #1b2c34;
+  }
+  .item-val {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--brass);
+    white-space: nowrap;
+  }
+
+  /* Right Column: Vehicle & Condition Summary + Field Log */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .kv-box {
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+  }
+  .kv-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    letter-spacing: 0.05em;
+  }
+  .kv-val {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink);
+    margin-top: 2px;
+  }
+  .ch3-pill-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .ch3-pill {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 7px;
+    border-radius: 3px;
+    background: #2f1a1a;
+    border: 1px solid var(--tier-breaking);
+    color: #f3c4c4;
+  }
+  .ch3-pill.treated {
+    background: #292417;
+    border-color: var(--tier-strained);
+    color: #f2dfb1;
+  }
+
+  .log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .log-entry {
+    font-size: 12px;
+    padding: 5px 8px;
+    border-left: 3px solid var(--seam-bright);
+    background: var(--bg-inset);
+    border-radius: 0 3px 3px 0;
+  }
+  .log-entry.warn { border-left-color: var(--tier-strained); }
+  .log-entry.danger { border-left-color: var(--tier-breaking); }
+  .log-entry.good { border-left-color: var(--tier-clear); }
+  .log-entry.atlas { border-left-color: var(--atlas-teal); }
+  .log-tick {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-faint);
+    margin-right: 6px;
+  }
+
+  /* Bottom Quick-Care Strip */
+  #bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 14px;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--seam);
+  }
+  .quick-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .rep-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-dim);
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 10, 12, 0.8);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 500;
+    padding: 16px;
+  }
+  .modal-backdrop.open {
+    display: flex;
+  }
+  .modal-box {
+    width: min(880px, 96vw);
+    max-height: 90vh;
+    background: var(--bg-panel);
+    border: 1px solid var(--seam-bright);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--bg-raised);
+    border-bottom: 1px solid var(--seam);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .modal-body {
+    padding: 12px 14px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  /* Raid Combat Layout */
+  .raid-pools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .fighter-card {
+    padding: 7px 9px;
+    background: var(--bg-inset);
+    border: 1px solid var(--seam);
+    border-radius: var(--radius-sm);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .fighter-card.locked {
+    border-color: var(--tier-critical);
+    background: #281b15;
+  }
+  .fighter-card.down {
+    opacity: 0.45;
+  }
+  .autopause-banner {
+    background: #362216;
+    border: 1px solid var(--tier-critical);
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* Fixed Viewport-Clamped Tooltip Portal */
+  #tooltip-portal {
+    position: fixed;
+    z-index: 2000;
+    pointer-events: none;
+    display: none;
+    width: 280px;
+    background: #14171c;
+    border: 1px solid var(--seam-bright);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65);
+    font-size: 12px;
+    color: var(--ink);
+  }
+  #tooltip-portal .tt-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-weight: 700;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--seam);
+  }
+  #tooltip-portal .tt-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  #tooltip-portal .tt-line {
+    font-size: 11px;
+    color: var(--ink-dim);
+    margin-top: 3px;
+  }
+
+  @media (max-width: 980px) {
+    html, body { overflow: auto; }
+    #app { height: auto; min-height: 100vh; }
+    #main-grid { grid-template-columns: 1fr; overflow: visible; }
+    .left-column { grid-template-rows: 230px auto; }
+    .barter-grid, .raid-pools { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top Bar: Brand + Phased SVG Status Icons + Actions -->
+  <header id="top-bar">
+    <div class="brand-cluster">
+      <div>
+        <div class="brand-title">Patchwork Mile</div>
+      </div>
+      <span class="brand-sub" id="hud-clock">Tick 0 · Day 1 · 08:00</span>
+      <span class="brand-sub" id="hud-zone">Permafrost · Area 1/7</span>
+    </div>
+
+    <div class="status-strip" id="status-strip">
+      <!-- Populated dynamically with 6 Phased SVG Icons -->
+    </div>
+
+    <div class="header-actions">
+      <span class="currency-pill" id="hud-currencies" title="Used inside Gated Checkpoints">Marks: 25 · Scrip: 0</span>
+      <button id="btn-toggle-mask" class="btn-sm" title="Equip or remove Mask from inventory">Mask: OFF</button>
+      <button id="btn-open-cargo" class="btn-sm">Cargo (Go-Bag / Trunk)</button>
+      <button id="btn-open-save" class="btn-sm">Save / New Run</button>
+    </div>
+  </header>
+
+  <!-- Main 2-Column Workspace -->
+  <main id="main-grid">
+    <section class="left-column">
+      <!-- Cruise / Vignette Viewport -->
+      <div id="viewport-panel">
+        <canvas id="cruise-canvas"></canvas>
+        <div id="vignette-stage"></div>
+        <div class="viewport-hud-badge" id="viewport-badge">CRUISE · Delivery Moped</div>
+        <div class="viewport-hud-right" id="viewport-weather">Weather: Driving Sleet</div>
+      </div>
+
+      <!-- Context Deck: Cruise Detection Panel OR Stop Interaction Panel -->
+      <div class="panel" id="context-panel">
+        <div class="panel-header">
+          <span id="context-panel-title">Roadside Detection</span>
+          <span id="context-panel-sub">Select a stop or roll forward</span>
+        </div>
+        <div class="panel-body" id="context-panel-body"></div>
+      </div>
+    </section>
+
+    <aside class="right-column">
+      <!-- Rig, Shelter, & Channel 3 Token Stack -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Rig &amp; Active Conditions</span>
+          <span id="rig-tier-badge">Delivery Moped</span>
+        </div>
+        <div class="panel-body" id="rig-summary-body"></div>
+      </div>
+
+      <!-- Field Log -->
+      <div class="panel">
+        <div class="panel-header">
+          <span>Field Log</span>
+          <span id="log-count-badge">0 entries</span>
+        </div>
+        <div class="panel-body">
+          <div class="log-list" id="log-list"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Bottom Quick-Care & Reputation Strip -->
+  <footer id="bottom-bar">
+    <div class="quick-strip" id="quick-care-bar"></div>
+    <div class="rep-strip" id="rep-strip"></div>
+  </footer>
+</div>
+
+<!-- Cargo Split Modal -->
+<div class="modal-backdrop" id="cargo-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>Cargo Manifest — Passenger Go-Bag vs. Vehicle Trunk</span>
+      <button id="btn-close-cargo" class="btn-sm">Close</button>
+    </div>
+    <div class="modal-body" id="cargo-modal-body"></div>
+  </div>
+</div>
+
+<!-- Ratio-Locked 1v1 Raid Modal -->
+<div class="modal-backdrop" id="raid-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span id="raid-modal-title">Ratio-Locked Raid Encounter</span>
+      <button id="btn-close-raid" class="btn-sm" disabled>In Combat</button>
+    </div>
+    <div class="modal-body" id="raid-modal-body"></div>
+  </div>
+</div>
+
+<!-- Save / Export / Import / New Run Modal -->
+<div class="modal-backdrop" id="save-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span>Save / Export / Import State JSON</span>
+      <button id="btn-close-save" class="btn-sm">Close</button>
+    </div>
+    <div class="modal-body" id="save-modal-body"></div>
+  </div>
+</div>
+
+<!-- Capture Outcome Modal (City Jail / Raider Nest) -->
+<div class="modal-backdrop" id="capture-modal">
+  <div class="modal-box" style="width:min(540px, 95vw);">
+    <div class="modal-header">
+      <span id="capture-modal-title">Captured</span>
+      <span></span>
+    </div>
+    <div class="modal-body" id="capture-modal-body"></div>
+  </div>
+</div>
+
+<!-- Viewport-Clamped Tooltip Portal -->
+<div id="tooltip-portal"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  // =========================================================================
+  // 1. TUNING CONFIGURATION (Section 10 Defaults)
+  // =========================================================================
+  const CONFIG = {
+    TICKS_PER_AREA_TRAVEL: 2,
+    TICKS_PER_RAID: 4,
+    TICKS_PER_SLEEP_CYCLE: 8,
+    CH2_THRESHOLDS: { mild: 25, moderate: 50, severe: 75, critical: 90 },
+    RAID_MANUAL_ROUNDS: (enemiesCount, alliesCount) =>
+      Math.max(1, Math.ceil(enemiesCount / (1 + alliesCount))),
+    OOPSIE_ROLL_CHANCE: 0.001,
+    ZONE_AREA_RANGE: [6, 9],
+    LANDMARK_CLUE_DISTANCE: 3
+  };
+
+  // =========================================================================
+  // 2. STATIC REGISTRIES (Vehicles, Items, Zones, Conditions, Stops, Checkpoint)
+  // =========================================================================
+  const DATA = {
+    FACTIONS: {
+      checkpoint_union: { id: "checkpoint_union", name: "Kilnwall Union" },
+      iron_marauders: { id: "iron_marauders", name: "Red-Axle Marauders" },
+      frontier_folk: { id: "frontier_folk", name: "Roadside Freeholders" }
+    },
+
+    VEHICLES: {
+      rusty_tricycle: {
+        id: "rusty_tricycle",
+        name: "Rusty Tricycle",
+        tier: 1,
+        fuel_per_area: 0,
+        travel_exertion: 8,
+        weather_protection: 0.0,
+        is_live_in_shelter: false,
+        passenger_slots: 4,
+        trunk_slots: 3,
+        max_integrity: 50,
+        max_fuel: 0,
+        price: 0,
+        desc: "Fallback pedal frame. Exposed to cold, spores, and sun; zero fuel needed, heavy exertion."
+      },
+      delivery_moped: {
+        id: "delivery_moped",
+        name: "Delivery Moped",
+        tier: 2,
+        fuel_per_area: 6,
+        travel_exertion: 2,
+        weather_protection: 0.45,
+        is_live_in_shelter: false,
+        passenger_slots: 5,
+        trunk_slots: 8,
+        max_integrity: 100,
+        max_fuel: 80,
+        price: 120,
+        desc: "Canvas-canopy courier rig. Nimble and frugal, but cannot be lived in overnight."
+      },
+      live_in_rv: {
+        id: "live_in_rv",
+        name: "Live-In RV",
+        tier: 3,
+        fuel_per_area: 13,
+        travel_exertion: 1,
+        weather_protection: 0.95,
+        is_live_in_shelter: true,
+        passenger_slots: 6,
+        trunk_slots: 18,
+        max_integrity: 160,
+        max_fuel: 140,
+        price: 340,
+        supported_mounts: ["roof_solar", "fresh_water_tank", "cabin_galley_toilet"],
+        desc: "Insulated mobile shelter. Enables full-ceiling road sleep and internal temperature/bladder care."
+      }
+    },
+
+    MOUNTS: {
+      roof_solar: {
+        id: "roof_solar",
+        name: "Roof Solar Array",
+        price: 75,
+        desc: "Reduces RV fuel draw by 2/area and stabilizes cabin warmth/cooling."
+      },
+      fresh_water_tank: {
+        id: "fresh_water_tank",
+        name: "Fresh Water Tank",
+        price: 60,
+        desc: "Restores +12 Hygiene automatically on every RV sleep cycle."
+      },
+      cabin_galley_toilet: {
+        id: "cabin_galley_toilet",
+        name: "Cabin Galley & Toilet",
+        price: 85,
+        desc: "Instant zero-penalty internal bladder relief and +5 bonus Fortitude on RV sleep."
+      }
+    },
+
+    ITEMS: {
+      bandage: {
+        id: "bandage", name: "Field Bandage", category: "medical", base_value: 12,
+        usable_in_combat: true, treatment_for: ["trauma"],
+        desc: "Treats Deep Laceration or Cracked Rib; gives +12 duel poise."
+      },
+      splint: {
+        id: "splint", name: "Aluminum Splint", category: "medical", base_value: 16,
+        usable_in_combat: false, treatment_for: ["orthopedic"],
+        desc: "Sets Sprained Ankle, cutting cap penalties in half and speeding healing."
+      },
+      antiseptic: {
+        id: "antiseptic", name: "Phenol Antiseptic", category: "medical", base_value: 18,
+        usable_in_combat: true, treatment_for: ["infection", "toxin"],
+        desc: "Clears Spore Cough, Soaked Chill Rash, Venom, and Renal Spasm."
+      },
+      painkiller: {
+        id: "painkiller", name: "Willow-Sal Painkiller", category: "medical", base_value: 14,
+        usable_in_combat: true,
+        desc: "Suppresses 25 Ch2 Acute Stress for 6 ticks without curing underlying wounds."
+      },
+      stim_ampoule: {
+        id: "stim_ampoule", name: "Camphor Stim Ampoule", category: "stim", base_value: 20,
+        usable_in_combat: true,
+        desc: "Injects +28 Ch1 Exertion & buffers drain for 6 ticks. Never restores decayed ceiling."
+      },
+      canteen_full: {
+        id: "canteen_full", name: "Full Canteen", category: "water", base_value: 10,
+        usable_in_combat: true,
+        desc: "Relieves heat stress (-18 temp), adds +6 Ch4 Fortitude, +12 bladder."
+      },
+      ration_pack: {
+        id: "ration_pack", name: "Tin Ration Pack", category: "food", base_value: 11,
+        usable_in_combat: false,
+        desc: "Solid calories: +16 Ch1 Exertion and +8 Ch4 Fortitude."
+      },
+      hot_ration: {
+        id: "hot_ration", name: "Self-Heating Stew", category: "food", base_value: 19,
+        usable_in_combat: false,
+        desc: "Hot meal: -18 Ch2 cold, +18 Ch4 Fortitude, +18 Ch1 Exertion."
+      },
+      jerrycan: {
+        id: "jerrycan", name: "5L Fuel Jerrycan", category: "fuel", base_value: 22,
+        usable_in_combat: false,
+        desc: "Refills +32 Vehicle Fuel."
+      },
+      spare_parts: {
+        id: "spare_parts", name: "Box of Spare Parts", category: "mech", base_value: 24,
+        usable_in_combat: false,
+        desc: "Repairs +32 Vehicle Integrity (costs 8 Ch1 Exertion)."
+      },
+      dry_cloth: {
+        id: "dry_cloth", name: "Waxed Dry Cloth", category: "hygiene", base_value: 13,
+        usable_in_combat: false,
+        desc: "Dries damp skin & spores: +26 Hygiene, -12 Ch2 temp, +5 Ch4."
+      },
+      hand_warmer: {
+        id: "hand_warmer", name: "Charcoal Hand Warmer", category: "heat", base_value: 14,
+        usable_in_combat: true,
+        desc: "Drops Ch2 cold stress by -24 and lifts +6 Ch4 Fortitude."
+      },
+      salt_pouch: {
+        id: "salt_pouch", name: "Coarse Curing Salt", category: "hygiene", base_value: 12,
+        usable_in_combat: false,
+        desc: "Pushes back fungal spores (+14 Hygiene, treats damp rash)."
+      },
+      flare: {
+        id: "flare", name: "Magnesium Flare", category: "combat", base_value: 15,
+        usable_in_combat: true,
+        desc: "Blinds duel opponent (+18 duel damage/stun) or aids clean retreat."
+      },
+      machete: {
+        id: "machete", name: "Leaf-Spring Machete", category: "weapon", base_value: 28,
+        usable_in_combat: false,
+        desc: "Passive +6 melee strike power when kept in Go-Bag."
+      },
+      gun_oil: {
+        id: "gun_oil", name: "Refined Gun Oil", category: "mech", base_value: 16,
+        usable_in_combat: false,
+        desc: "Prized in dustbowls; cleans jammed gear or trades high in Wild West."
+      },
+      tobacco_flask: {
+        id: "tobacco_flask", name: "Spiced Spirits & Cut", category: "morale", base_value: 17,
+        usable_in_combat: false,
+        desc: "Steadies nerves (+16 Ch4 Fortitude, -10 Ch2 shock, -6 Hygiene)."
+      },
+      ammo_box: {
+        id: "ammo_box", name: "Mixed Brass Ammo", category: "combat", base_value: 26,
+        usable_in_combat: true,
+        desc: "Expend in duel for a crisp +24 ranged shot."
+      },
+      scrap_metal: {
+        id: "scrap_metal", name: "Salvaged Alloy Scrap", category: "salvage", base_value: 10,
+        usable_in_combat: false,
+        desc: "Raw trade weight; patches +12 Vehicle Integrity in a pinch."
+      },
+      tarp_tent: {
+        id: "tarp_tent", name: "Oiled Canvas Tarp-Tent", category: "shelter", base_value: 32,
+        usable_in_combat: false,
+        desc: "Carried in Go-Bag or Trunk: protects outdoor rest from the Exposure Table."
+      },
+      cloth_mask: {
+        id: "cloth_mask", name: "Stitched Road Mask", category: "concealment", base_value: 20,
+        usable_in_combat: false,
+        desc: "Hides identity during raids so faction reputation does not drop unless captured."
+      },
+      transit_permit: {
+        id: "transit_permit", name: "Stamped Transit Permit", category: "permit", base_value: 30,
+        usable_in_combat: false,
+        desc: "Grants free passage through Kilnwall Gate Checkpoints."
+      },
+      xenotech_relay: {
+        id: "xenotech_relay", name: "Vitreous Relay Coil", category: "relic", base_value: 52,
+        usable_in_combat: false,
+        desc: "Rare landmark salvage coveted by traders and Union clerks alike."
+      }
+    },
+
+    CH3_CONDITIONS: {
+      deep_laceration: {
+        id: "deep_laceration", name: "Deep Laceration", category: "trauma",
+        severity: 2, base_ticks: 48, required_treatment: "bandage",
+        ch1_cap_penalty: 16, pain_leak: 14, skill_penalty: 6
+      },
+      sprained_ankle: {
+        id: "sprained_ankle", name: "Sprained Ankle", category: "orthopedic",
+        severity: 1, base_ticks: 40, required_treatment: "splint",
+        ch1_cap_penalty: 15, pain_leak: 10, skill_penalty: 5
+      },
+      spore_cough: {
+        id: "spore_cough", name: "Spore Cough", category: "infection",
+        severity: 2, base_ticks: 56, required_treatment: "antiseptic",
+        ch1_cap_penalty: 18, pain_leak: 11, skill_penalty: 6
+      },
+      frostnip: {
+        id: "frostnip", name: "Frostnip Fingers", category: "thermal",
+        severity: 1, base_ticks: 36, required_treatment: "hand_warmer",
+        ch1_cap_penalty: 12, pain_leak: 12, skill_penalty: 5
+      },
+      heat_exhaustion: {
+        id: "heat_exhaustion", name: "Sunstroke Cramps", category: "thermal",
+        severity: 2, base_ticks: 36, required_treatment: "canteen_full",
+        ch1_cap_penalty: 16, pain_leak: 12, skill_penalty: 6
+      },
+      scorpion_venom: {
+        id: "scorpion_venom", name: "Bark Scorpion Venom", category: "toxin",
+        severity: 3, base_ticks: 44, required_treatment: "antiseptic",
+        ch1_cap_penalty: 22, pain_leak: 18, skill_penalty: 8
+      },
+      soaked_chill_rash: {
+        id: "soaked_chill_rash", name: "Soaked Chill Rash", category: "infection",
+        severity: 1, base_ticks: 34, required_treatment: "dry_cloth",
+        ch1_cap_penalty: 10, pain_leak: 9, skill_penalty: 4
+      },
+      renal_spasm: {
+        id: "renal_spasm", name: "Bladder Retention Spasm", category: "toxin",
+        severity: 2, base_ticks: 32, required_treatment: "antiseptic",
+        ch1_cap_penalty: 14, pain_leak: 16, skill_penalty: 5
+      },
+      cracked_rib: {
+        id: "cracked_rib", name: "Cracked Rib", category: "trauma",
+        severity: 2, base_ticks: 52, required_treatment: "bandage",
+        ch1_cap_penalty: 18, pain_leak: 15, skill_penalty: 7
+      }
+    },
+
+    OOPSIE_TABLE: [
+      {
+        id: "pebble_ankle",
+        text: "Oopsie! Stepped onto loose frost-gravel and rolled your ankle.",
+        apply(state, engine) {
+          engine.addCh3Condition(state, "sprained_ankle");
+          engine.addCh2Source(state, "shock", 8);
+        }
+      },
+      {
+        id: "snapped_hose",
+        text: "Oopsie! A brittle hose split under vibration (-12 Integrity, +10 Shock).",
+        apply(state, engine) {
+          engine.damageVehicle(state, 12, "hose split");
+          engine.addCh2Source(state, "shock", 10);
+        }
+      },
+      {
+        id: "spilled_jerry",
+        text: "Oopsie! Unlatched cap sloshed fuel across your cuffs (-10 Fuel, -15 Hygiene).",
+        apply(state, engine) {
+          state.vehicle_state.fuel = Math.max(0, state.vehicle_state.fuel - 10);
+          state.player_state.hygiene = Math.max(0, state.player_state.hygiene - 15);
+          engine.addCh4Delta(state, -4);
+        }
+      },
+      {
+        id: "pinched_latch",
+        text: "Oopsie! Cargo latch snapped shut on your knuckles (+16 Acute Pain).",
+        apply(state, engine) {
+          state.player_state.channels.ch2_acute_stress.acute_pain = Math.min(
+            45,
+            state.player_state.channels.ch2_acute_stress.acute_pain + 16
+          );
+        }
+      },
+      {
+        id: "frayed_strap",
+        text: "Oopsie! Gear strap parted in the wind; took extra toil securing cargo (-6 Fortitude).",
+        apply(state, engine) {
+          engine.addCh4Delta(state, -6);
+        }
+      }
+    ],
+
+    ZONES: {
+      frosted_over: {
+        id: "frosted_over",
+        name: "Permafrost / Frosted Over",
+        shortName: "Permafrost",
+        weathers: ["Driving Sleet", "Whiteout Gusts", "Brittle Blue Freeze"],
+        ambient_temp_target: 28,
+        ambient_hygiene_drain: 0.4,
+        integrity_wear_mult: 1.35,
+        palette: {
+          skyDayTop: "#546b7d", skyDayBot: "#9ab0bd",
+          skyNightTop: "#0f1822", skyNightBot: "#203142",
+          horizon: "#3b4c5a", mid: "#283540", road: "#2c3138",
+          stripe: "#7d93a3", particle: "rgba(226, 240, 250, 0.78)"
+        },
+        barter_weights: {
+          jerrycan: 1.55, hand_warmer: 1.75, hot_ration: 1.5,
+          ration_pack: 1.35, dry_cloth: 1.25, tarp_tent: 1.3,
+          canteen_full: 0.85, gun_oil: 0.9
+        },
+        stop_pool: [
+          "geothermal_outpost",
+          "stranded_snow_convoy",
+          "abandoned_ski_lodge",
+          "ice_scavenger_camp"
+        ],
+        landmark: {
+          id: "salt_dredge_ostrov",
+          name: "Salt-Dredge Ostrov",
+          stop_id: "salt_dredge_ostrov"
+        },
+        exposure_table: [
+          { prob: 0.36, cond: "frostnip", msg: "Frost crept inside your cuffs during rough sleep (Frostnip)." },
+          { prob: 0.62, cond: "soaked_chill_rash", msg: "Meltwater pooled beneath your coat overnight (Soaked Chill Rash)." },
+          { prob: 0.82, ambush: true, msg: "Ice-scavengers stumbled onto your cold camp before dawn!" },
+          { prob: 1.0, cond: null, msg: "The wind howled past, leaving you stiff but unharmed." }
+        ]
+      },
+
+      fungal_overgrowth: {
+        id: "fungal_overgrowth",
+        name: "Fungal / Botanical Overgrowth",
+        shortName: "Fungal",
+        weathers: ["Spore Mist", "Warm Canopy Drizzle", "Pollen Haze"],
+        ambient_temp_target: 11,
+        ambient_hygiene_drain: 2.2,
+        integrity_wear_mult: 1.0,
+        palette: {
+          skyDayTop: "#364f47", skyDayBot: "#6d8873",
+          skyNightTop: "#101b18", skyNightBot: "#1e332a",
+          horizon: "#294037", mid: "#1b2e26", road: "#292e27",
+          stripe: "#6a8061", particle: "rgba(182, 212, 134, 0.65)"
+        },
+        barter_weights: {
+          antiseptic: 1.8, dry_cloth: 1.7, salt_pouch: 1.65,
+          flare: 1.4, machete: 1.55, bandage: 1.25,
+          hand_warmer: 0.75
+        },
+        stop_pool: [
+          "canopy_stilt_village",
+          "overgrown_greenhouse",
+          "herbalist_camp",
+          "vine_choked_wreck"
+        ],
+        landmark: {
+          id: "bramwell_conservatory",
+          name: "Bramwell Conservatory",
+          stop_id: "bramwell_conservatory"
+        },
+        exposure_table: [
+          { prob: 0.40, cond: "spore_cough", msg: "Yellow puff-spores drifted into your lungs overnight (Spore Cough)." },
+          { prob: 0.72, cond: "soaked_chill_rash", msg: "Wet moss crept through your seams (Soaked Chill Rash)." },
+          { prob: 0.86, ambush: true, msg: "Stalker scavengers crept out of the canopy mist!" },
+          { prob: 1.0, cond: null, msg: "Damp night, though the fungal tide stayed off your mat." }
+        ]
+      },
+
+      wild_west: {
+        id: "wild_west",
+        name: "Wild West / Dustbowl",
+        shortName: "Dustbowl",
+        weathers: ["Alkali Heatwave", "Red Grit Gale", "Dry Sundown"],
+        ambient_temp_target: 26,
+        ambient_hygiene_drain: 1.1,
+        integrity_wear_mult: 1.25,
+        palette: {
+          skyDayTop: "#7d5336", skyDayBot: "#d49a6a",
+          skyNightTop: "#1c1317", skyNightBot: "#3a2523",
+          horizon: "#5b3b2c", mid: "#422a20", road: "#453328",
+          stripe: "#a37b5a", particle: "rgba(218, 168, 118, 0.55)"
+        },
+        barter_weights: {
+          canteen_full: 1.75, gun_oil: 1.65, tobacco_flask: 1.55,
+          spare_parts: 1.6, ammo_box: 1.5, jerrycan: 1.3,
+          salt_pouch: 0.7
+        },
+        stop_pool: [
+          "dustbowl_saloon",
+          "frontier_dry_goods",
+          "stagecoach_convoy",
+          "windmill_ranchstead",
+          "marauder_camp"
+        ],
+        landmark: {
+          id: "sunken_colosseum",
+          name: "Sunken Colosseum",
+          stop_id: "sunken_colosseum"
+        },
+        exposure_table: [
+          { prob: 0.34, cond: "scorpion_venom", msg: "A pale bark scorpion slipped into your boot (Scorpion Venom)." },
+          { prob: 0.64, cond: "heat_exhaustion", msg: "Baked alkali winds dried you out before sunrise (Sunstroke Cramps)." },
+          { prob: 0.86, ambush: true, msg: "Outriders spotted your silhouette against the mesa!" },
+          { prob: 1.0, cond: null, msg: "Dry stars overhead; you slept through with grit in your teeth." }
+        ]
+      }
+    },
+
+    ZONE_ORDER: ["frosted_over", "fungal_overgrowth", "wild_west"],
+
+    STOP_ARCHETYPES: {
+      geothermal_outpost: {
+        id: "geothermal_outpost",
+        name: "Geothermal Pump Outpost",
+        npc: "Maren (Pipewright)",
+        faction: "frontier_folk",
+        archetype: "engineers",
+        vignette: "geothermal",
+        clue_chance: 0.55,
+        desc: "Hissing steam vents warm a corrugated shed. Maren trades warmth, repairs, and spare parts.",
+        services: ["warm_up", "bath", "repair", "rest_rented", "labor_trade"],
+        stock: ["hand_warmer", "jerrycan", "spare_parts", "hot_ration", "dry_cloth"],
+        price_bias: { spare_parts: 1.35, jerrycan: 1.35, hand_warmer: 1.2 },
+        defenders: [
+          { name: "Pipewright Guard", hp: 38, atk: 9, def: 3 },
+          { name: "Boiler Hand", hp: 32, atk: 7, def: 2 }
+        ],
+        loot: ["spare_parts", "jerrycan", "hand_warmer", "hot_ration"]
+      },
+      stranded_snow_convoy: {
+        id: "stranded_snow_convoy",
+        name: "Stranded Snow-Convoy",
+        npc: "Tomasz (Convoy Master)",
+        faction: "checkpoint_union",
+        archetype: "convoy",
+        vignette: "convoy",
+        clue_chance: 0.65,
+        desc: "Two half-tracks jackknifed in drift snow. Willing to barter rations or hire hands.",
+        services: ["rest_rough_safe", "hire_convoy", "labor_trade"],
+        stock: ["ration_pack", "canteen_full", "bandage", "ammo_box", "transit_permit"],
+        price_bias: { jerrycan: 1.5, spare_parts: 1.5, hand_warmer: 1.4 },
+        defenders: [
+          { name: "Convoy Rifleman", hp: 44, atk: 11, def: 4 },
+          { name: "Convoy Driver", hp: 34, atk: 8, def: 3 },
+          { name: "Union Outrider", hp: 40, atk: 10, def: 3 }
+        ],
+        loot: ["ammo_box", "ration_pack", "transit_permit", "bandage", "jerrycan"]
+      },
+      abandoned_ski_lodge: {
+        id: "abandoned_ski_lodge",
+        name: "Abandoned Timber Lodge",
+        npc: "Empty Hearth",
+        faction: "frontier_folk",
+        archetype: "ruin",
+        vignette: "lodge",
+        clue_chance: 0.7,
+        desc: "Shattered veranda glass overlooking dead pines. Quiet shelter, scavengable lockers, stray squatters.",
+        services: ["rest_rented", "bathroom"],
+        stock: ["dry_cloth", "tarp_tent"],
+        price_bias: {},
+        defenders: [
+          { name: "Lodge Squatter", hp: 30, atk: 8, def: 2 },
+          { name: "Desperate Looter", hp: 34, atk: 9, def: 2 }
+        ],
+        loot: ["dry_cloth", "hand_warmer", "tarp_tent", "cloth_mask", "tobacco_flask"]
+      },
+      ice_scavenger_camp: {
+        id: "ice_scavenger_camp",
+        name: "Ice-Scavenger Camp",
+        npc: "Hector (Scrapper)",
+        faction: "iron_marauders",
+        archetype: "scavengers",
+        vignette: "camp",
+        clue_chance: 0.45,
+        desc: "Oil drums burning blue over frozen asphalt. Tough crowd; hires out raiding hands.",
+        services: ["hire_convoy", "warm_up"],
+        stock: ["cloth_mask", "flare", "machete", "scrap_metal", "painkiller"],
+        price_bias: { ration_pack: 1.55, hot_ration: 1.65, ammo_box: 1.35 },
+        defenders: [
+          { name: "Red-Axle Bruiser", hp: 42, atk: 11, def: 3 },
+          { name: "Ice Scav", hp: 33, atk: 9, def: 2 },
+          { name: "Sledge Sentry", hp: 46, atk: 10, def: 4 }
+        ],
+        loot: ["machete", "flare", "cloth_mask", "ammo_box", "jerrycan"]
+      },
+
+      // Fungal Zone Stops
+      canopy_stilt_village: {
+        id: "canopy_stilt_village",
+        name: "Canopy Stilt-Village",
+        npc: "Bess (Steward)",
+        faction: "frontier_folk",
+        archetype: "settlement",
+        vignette: "canopy",
+        clue_chance: 0.65,
+        desc: "Plank walkways lashed above damp fern-rot. Clean towels, dry bunks, and pest-clearing work.",
+        services: ["bath", "bathroom", "rest_rented", "labor_trade", "clinic_light"],
+        stock: ["dry_cloth", "salt_pouch", "antiseptic", "hot_ration", "cloth_mask"],
+        price_bias: { antiseptic: 1.5, dry_cloth: 1.45, flare: 1.35 },
+        defenders: [
+          { name: "Stilt Watchman", hp: 38, atk: 9, def: 3 },
+          { name: "Canopy Slinger", hp: 34, atk: 10, def: 2 }
+        ],
+        loot: ["dry_cloth", "antiseptic", "salt_pouch", "bandage"]
+      },
+      overgrown_greenhouse: {
+        id: "overgrown_greenhouse",
+        name: "Overgrown Glasshouse",
+        npc: "Sora (Botanist)",
+        faction: "frontier_folk",
+        archetype: "botanists",
+        vignette: "greenhouse",
+        clue_chance: 0.75,
+        desc: "Condensation drips off cracked iron ribs. Rich in medicine, rich in spores.",
+        services: ["clinic_light", "labor_trade"],
+        stock: ["antiseptic", "painkiller", "stim_ampoule", "splint", "canteen_full"],
+        price_bias: { salt_pouch: 1.6, dry_cloth: 1.5, machete: 1.45 },
+        defenders: [
+          { name: "Glasshouse Keeper", hp: 36, atk: 9, def: 3 },
+          { name: "Spore Harvester", hp: 35, atk: 10, def: 2 }
+        ],
+        loot: ["antiseptic", "stim_ampoule", "splint", "painkiller"]
+      },
+      herbalist_camp: {
+        id: "herbalist_camp",
+        name: "Herbalist Smoke-Camp",
+        npc: "Dr. Lin (Field Medic)",
+        faction: "checkpoint_union",
+        archetype: "medic",
+        vignette: "camp",
+        clue_chance: 0.5,
+        desc: "Juniper smoke keeps the mold off tarps. Offers proper wound dressing and stims.",
+        services: ["clinic_light", "bath", "warm_up"],
+        stock: ["bandage", "antiseptic", "splint", "painkiller", "stim_ampoule"],
+        price_bias: { ration_pack: 1.4, dry_cloth: 1.5, scrap_metal: 1.2 },
+        defenders: [
+          { name: "Union Orderly", hp: 36, atk: 8, def: 3 },
+          { name: "Camp Escort", hp: 42, atk: 10, def: 4 }
+        ],
+        loot: ["bandage", "antiseptic", "stim_ampoule", "transit_permit"]
+      },
+      vine_choked_wreck: {
+        id: "vine_choked_wreck",
+        name: "Vine-Choked Wreck",
+        npc: "Unclaimed Hull",
+        faction: "iron_marauders",
+        archetype: "ruin",
+        vignette: "wreck",
+        clue_chance: 0.6,
+        desc: "A cargo lorry swallowed by creepers. Opportunists camp near the rear doors.",
+        services: ["rest_rough_safe"],
+        stock: ["scrap_metal", "spare_parts"],
+        price_bias: {},
+        defenders: [
+          { name: "Vine Crawler", hp: 34, atk: 10, def: 2 },
+          { name: "Rust Picker", hp: 38, atk: 9, def: 3 }
+        ],
+        loot: ["spare_parts", "jerrycan", "machete", "scrap_metal", "flare"]
+      },
+
+      // Wild West Zone Stops
+      dustbowl_saloon: {
+        id: "dustbowl_saloon",
+        name: "Tin-Roof Dustbowl Saloon",
+        npc: "Cal (Barkeep)",
+        faction: "frontier_folk",
+        archetype: "tavern",
+        vignette: "saloon",
+        clue_chance: 0.7,
+        desc: "Swinging louvre doors, warm lamps, cold well water, and trail rumors.",
+        services: ["bathroom", "rest_rented", "bath", "labor_trade"],
+        stock: ["canteen_full", "tobacco_flask", "hot_ration", "painkiller", "ammo_box"],
+        price_bias: { gun_oil: 1.55, canteen_full: 1.45, tobacco_flask: 1.35 },
+        defenders: [
+          { name: "Saloon Bouncer", hp: 46, atk: 11, def: 4 },
+          { name: "Armed Patron", hp: 36, atk: 10, def: 2 },
+          { name: "Trail Hand", hp: 34, atk: 9, def: 2 }
+        ],
+        loot: ["tobacco_flask", "canteen_full", "ammo_box", "hot_ration"]
+      },
+      frontier_dry_goods: {
+        id: "frontier_dry_goods",
+        name: "Frontier Dry-Goods & Garage",
+        npc: "Nadia (Machinist)",
+        faction: "checkpoint_union",
+        archetype: "merchant",
+        vignette: "garage",
+        clue_chance: 0.55,
+        desc: "Air hoses and axle jacks under corrugated iron. Buys salvage, fixes frames.",
+        services: ["repair", "bathroom", "labor_trade"],
+        stock: ["spare_parts", "gun_oil", "jerrycan", "tarp_tent", "transit_permit"],
+        price_bias: { scrap_metal: 1.45, xenotech_relay: 1.5, canteen_full: 1.4 },
+        defenders: [
+          { name: "Garage Mechanic", hp: 40, atk: 9, def: 3 },
+          { name: "Union Marshal", hp: 48, atk: 12, def: 4 }
+        ],
+        loot: ["spare_parts", "gun_oil", "jerrycan", "transit_permit"]
+      },
+      stagecoach_convoy: {
+        id: "stagecoach_convoy",
+        name: "Armored Stagecoach Convoy",
+        npc: "Otis (Wagon Boss)",
+        faction: "frontier_folk",
+        archetype: "convoy",
+        vignette: "convoy",
+        clue_chance: 0.6,
+        desc: "Welded flatbed wagons ringed for shade. Looking for escorts or parts.",
+        services: ["labor_trade", "hire_convoy"],
+        stock: ["ammo_box", "canteen_full", "ration_pack", "bandage"],
+        price_bias: { spare_parts: 1.6, gun_oil: 1.5, canteen_full: 1.5 },
+        defenders: [
+          { name: "Shotgun Guard", hp: 45, atk: 12, def: 3 },
+          { name: "Outrider", hp: 38, atk: 10, def: 3 }
+        ],
+        loot: ["ammo_box", "canteen_full", "spare_parts", "bandage"]
+      },
+      windmill_ranchstead: {
+        id: "windmill_ranchstead",
+        name: "Windmill Ranchstead",
+        npc: "Garrick (Rancher)",
+        faction: "frontier_folk",
+        archetype: "farmers",
+        vignette: "ranch",
+        clue_chance: 0.5,
+        desc: "Creaking iron blades pump cold cistern water. Pays well for pest-clearing labor.",
+        services: ["bathroom", "bath", "rest_rented", "labor_trade"],
+        stock: ["canteen_full", "ration_pack", "splint", "dry_cloth"],
+        price_bias: { machete: 1.45, antiseptic: 1.4, gun_oil: 1.35 },
+        defenders: [
+          { name: "Ranch Hand", hp: 36, atk: 9, def: 2 },
+          { name: "Rancher with Carbine", hp: 44, atk: 11, def: 3 }
+        ],
+        loot: ["canteen_full", "ration_pack", "splint", "scrap_metal"]
+      },
+      marauder_camp: {
+        id: "marauder_camp",
+        name: "Red-Axle Outrider Camp",
+        npc: "Red-Axle Quartermaster",
+        faction: "iron_marauders",
+        archetype: "raiders",
+        vignette: "camp",
+        clue_chance: 0.45,
+        desc: "Spiked tires and rifle racks in a dry wash. Hire a raiding crew or take their stash.",
+        services: ["hire_convoy"],
+        stock: ["cloth_mask", "ammo_box", "machete", "flare", "tobacco_flask"],
+        price_bias: { jerrycan: 1.5, ammo_box: 1.4, canteen_full: 1.5 },
+        defenders: [
+          { name: "Red-Axle Captain", hp: 50, atk: 13, def: 4 },
+          { name: "Red-Axle Gunner", hp: 40, atk: 11, def: 3 },
+          { name: "Red-Axle Knife", hp: 34, atk: 10, def: 2 }
+        ],
+        loot: ["ammo_box", "cloth_mask", "machete", "jerrycan", "xenotech_relay"]
+      },
+
+      // Unique Landmark Set-Pieces (One per Zone)
+      salt_dredge_ostrov: {
+        id: "salt_dredge_ostrov",
+        name: "Salt-Dredge Ostrov (Landmark)",
+        npc: "Old Dredge Archive",
+        faction: "checkpoint_union",
+        archetype: "landmark",
+        vignette: "landmark_ostrov",
+        is_landmark: true,
+        clue_chance: 0.0,
+        desc: "A half-buried icebreaker dredge locked in blue salt-ice. Holds pristine relays, warm bunks, and fuel.",
+        services: ["warm_up", "rest_rented", "repair"],
+        stock: ["xenotech_relay", "hot_ration", "jerrycan", "transit_permit"],
+        price_bias: { scrap_metal: 1.4, flare: 1.4 },
+        defenders: [
+          { name: "Archive Warden", hp: 48, atk: 12, def: 4 },
+          { name: "Hull Automaton", hp: 42, atk: 10, def: 5 }
+        ],
+        loot: ["xenotech_relay", "jerrycan", "hot_ration", "transit_permit"]
+      },
+      bramwell_conservatory: {
+        id: "bramwell_conservatory",
+        name: "Bramwell Conservatory (Landmark)",
+        npc: "Botanical Vault",
+        faction: "frontier_folk",
+        archetype: "landmark",
+        vignette: "landmark_conservatory",
+        is_landmark: true,
+        clue_chance: 0.0,
+        desc: "A vaulted cast-iron dome towering above the fungal canopy. Rich medical stores and clean cisterns.",
+        services: ["bath", "bathroom", "clinic_light", "rest_rented"],
+        stock: ["antiseptic", "stim_ampoule", "xenotech_relay", "tarp_tent"],
+        price_bias: { dry_cloth: 1.5, salt_pouch: 1.5 },
+        defenders: [
+          { name: "Conservatory Guard", hp: 46, atk: 11, def: 4 },
+          { name: "Canopy Sentinel", hp: 42, atk: 11, def: 3 }
+        ],
+        loot: ["xenotech_relay", "antiseptic", "stim_ampoule", "tarp_tent"]
+      },
+      sunken_colosseum: {
+        id: "sunken_colosseum",
+        name: "Sunken Colosseum (Landmark)",
+        npc: "Ringmaster Ledger",
+        faction: "iron_marauders",
+        archetype: "landmark",
+        vignette: "landmark_colosseum",
+        is_landmark: true,
+        clue_chance: 0.0,
+        desc: "Half-swallowed sandstone tiers rising out of the red dustbowl. Pit-bounties, spare chassis parts, and relics.",
+        services: ["rest_rented", "hire_convoy", "repair"],
+        stock: ["xenotech_relay", "ammo_box", "machete", "spare_parts"],
+        price_bias: { gun_oil: 1.5, tobacco_flask: 1.4 },
+        defenders: [
+          { name: "Arena Champion", hp: 56, atk: 13, def: 4 },
+          { name: "Pit Houndmaster", hp: 42, atk: 11, def: 3 },
+          { name: "Gate Crossbow", hp: 38, atk: 11, def: 2 }
+        ],
+        loot: ["xenotech_relay", "ammo_box", "spare_parts", "machete"]
+      }
+    },
+
+    CHECKPOINT: {
+      id: "checkpoint_kilnwall",
+      name: "Kilnwall Gate (Fortified Checkpoint)",
+      faction: "checkpoint_union",
+      vignette: "checkpoint",
+      toll_marks: 40,
+      toll_barter_value: 35,
+      rep_threshold: 15,
+      labor_exertion_cost: 28,
+      desc: "Reinforced slag-concrete walls sealing off macro-zones. Trade here uses Kiln Marks & Union Scrip, unlocking chassis upgrades, clinic beds, and safe lodging.",
+      defenders: [
+        { name: "Kilnwall Pikeman", hp: 52, atk: 12, def: 5 },
+        { name: "Gate Carbineer", hp: 48, atk: 13, def: 4 },
+        { name: "Tower Spotter", hp: 42, atk: 11, def: 3 }
+      ],
+      loot: ["transit_permit", "ammo_box", "spare_parts", "stim_ampoule"]
+    }
+  };
+
+  // =========================================================================
+  // 3. CORE ENGINE (4-Channel State, World, Cargo, Barter, Ratio-Locked Raid)
+  // =========================================================================
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+
+  const ENGINE = {
+    createInitialState(opts = {}) {
+      const preset = opts.preset === "tricycle" ? "rusty_tricycle" : "delivery_moped";
+      const zoneId = opts.zone && DATA.ZONES[opts.zone] ? opts.zone : "frosted_over";
+      const z = DATA.ZONES[zoneId];
+      const veh = DATA.VEHICLES[preset];
+      const zoneLen = opts.zoneLength || 7;
+
+      const state = {
+        version: "0.1.0",
+        player_state: {
+          channels: {
+            ch1_exertion: {
+              current: 86,
+              current_max: 96,
+              base_max: 100,
+              curve_mode: "spring",
+              recent_heavy_spend: 0,
+              decay_accum: 0,
+              stim_buffer_ticks: 0
+            },
+            ch2_acute_stress: {
+              value: 14,
+              sources: { pain: 0, temperature: 6, bladder: 8, breath: 0, shock: 0 },
+              acute_pain: 0,
+              suppression: 0,
+              suppression_ticks: 0,
+              overflow_ticks: 0
+            },
+            ch3_bodily_toll: [],
+            ch4_mental_fortitude: {
+              current: 74,
+              max: 100,
+              consecutive_bad_rolls: 0
+            }
+          },
+          hygiene: 76,
+          equipped_mask: false,
+          reputation: {
+            checkpoint_union: 10,
+            iron_marauders: -5,
+            frontier_folk: 5
+          },
+          inventory: {
+            passenger_go_bag: preset === "rusty_tricycle"
+              ? ["bandage", "canteen_full", "flare"]
+              : ["bandage", "canteen_full", "flare", "painkiller"],
+            vehicle_trunk: preset === "rusty_tricycle"
+              ? ["ration_pack", "hand_warmer"]
+              : ["jerrycan", "spare_parts", "ration_pack", "cloth_mask", "hand_warmer"]
+          }
+        },
+        vehicle_state: {
+          chassis_id: preset,
+          integrity: veh.max_integrity,
+          fuel: preset === "rusty_tricycle" ? 0 : 60,
+          is_live_in_shelter: veh.is_live_in_shelter,
+          mounts: []
+        },
+        world_state: {
+          time_ticks: 8,
+          current_zone: zoneId,
+          zone_area_index: 1,
+          zone_length: zoneLen,
+          area_counter: 1,
+          weather: z.weathers[0],
+          active_landmark_target: null,
+          discovered_landmarks: [],
+          zone_cycle_index: DATA.ZONE_ORDER.indexOf(zoneId),
+          checkpoint_unlocked: false
+        },
+        currencies: {
+          kiln_marks: 25,
+          union_scrip: 0
+        },
+        current_area: null,
+        active_stop: null,
+        active_raid: null,
+        pending_capture: null,
+        log: []
+      };
+
+      state.current_area = this.generateArea(state, false);
+      this.pushLog(state, `Rolled onto the ${z.name} road in a ${veh.name}.`, "atlas");
+      return state;
+    },
+
+    pushLog(state, text, tone = "normal") {
+      state.log.unshift({
+        tick: state.world_state.time_ticks,
+        text,
+        tone
+      });
+      if (state.log.length > 60) state.log.length = 60;
+    },
+
+    effectiveCh1Max(state) {
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const capPenalty = state.player_state.channels.ch3_bodily_toll.reduce(
+        (sum, tok) => sum + (tok.treated ? Math.ceil(tok.ch1_cap_penalty * 0.5) : tok.ch1_cap_penalty),
+        0
+      );
+      return Math.max(15, Math.round(ch1.current_max - capPenalty));
+    },
+
+    getTotalSkillPenalty(state) {
+      return state.player_state.channels.ch3_bodily_toll.reduce(
+        (sum, tok) => sum + (tok.treated ? Math.ceil(tok.skill_penalty * 0.5) : tok.skill_penalty),
+        0
+      );
+    },
+
+    recomputeCh2(state) {
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const ch3Pain = state.player_state.channels.ch3_bodily_toll.reduce(
+        (sum, tok) => sum + (tok.treated ? Math.ceil(tok.pain_leak * 0.5) : tok.pain_leak),
+        0
+      );
+      ch2.sources.pain = Math.round(ch3Pain + ch2.acute_pain);
+      const raw =
+        ch2.sources.pain +
+        ch2.sources.temperature +
+        ch2.sources.bladder +
+        ch2.sources.breath +
+        ch2.sources.shock;
+      const supp = ch2.suppression_ticks > 0 ? ch2.suppression : 0;
+      ch2.value = clamp(Math.round(raw - supp), 0, 100);
+      return ch2.value;
+    },
+
+    getCh2Severity(val) {
+      const t = CONFIG.CH2_THRESHOLDS;
+      if (val >= t.critical) return "critical";
+      if (val >= t.severe) return "severe";
+      if (val >= t.moderate) return "moderate";
+      if (val >= t.mild) return "mild";
+      return "clear";
+    },
+
+    addCh2Source(state, key, delta) {
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      ch2.sources[key] = clamp((ch2.sources[key] || 0) + delta, 0, 60);
+      return this.recomputeCh2(state);
+    },
+
+    addCh4Delta(state, delta) {
+      const ch4 = state.player_state.channels.ch4_mental_fortitude;
+      ch4.current = clamp(Math.round(ch4.current + delta), 0, ch4.max);
+      return ch4.current;
+    },
+
+    addCh3Condition(state, condId) {
+      const def = DATA.CH3_CONDITIONS[condId];
+      if (!def) return null;
+      const existing = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === condId);
+      if (existing) {
+        existing.ticks_remaining = Math.min(def.base_ticks * 2, existing.ticks_remaining + Math.round(def.base_ticks * 0.5));
+        existing.treated = false;
+        this.recomputeCh2(state);
+        return existing;
+      }
+      const token = {
+        id: def.id,
+        name: def.name,
+        category: def.category,
+        severity: def.severity,
+        ticks_remaining: def.base_ticks,
+        max_ticks: def.base_ticks,
+        treated: false,
+        required_treatment: def.required_treatment,
+        ch1_cap_penalty: def.ch1_cap_penalty,
+        pain_leak: def.pain_leak,
+        skill_penalty: def.skill_penalty
+      };
+      state.player_state.channels.ch3_bodily_toll.push(token);
+      this.recomputeCh2(state);
+      return token;
+    },
+
+    spendCh1(state, cost) {
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const effMax = this.effectiveCh1Max(state);
+      const actualCost = ch1.stim_buffer_ticks > 0 ? Math.ceil(cost * 0.7) : cost;
+      const isHeavy = actualCost > 12 || ch1.current <= effMax * 0.45;
+
+      ch1.current = clamp(ch1.current - actualCost, 0, effMax);
+
+      if (isHeavy) {
+        ch1.curve_mode = "damped";
+        ch1.recent_heavy_spend += actualCost;
+        ch1.decay_accum += Math.max(1.2, actualCost * 0.14);
+      } else {
+        ch1.decay_accum += actualCost * 0.04;
+      }
+
+      const wholeDecay = Math.floor(ch1.decay_accum);
+      if (wholeDecay >= 1) {
+        ch1.current_max = Math.max(30, ch1.current_max - wholeDecay);
+        ch1.decay_accum -= wholeDecay;
+      }
+      ch1.current = Math.min(ch1.current, this.effectiveCh1Max(state));
+      return actualCost;
+    },
+
+    advanceTicks(state, ticks = 1, opts = {}) {
+      const {
+        sheltered = false,
+        skipCh1Recovery = false,
+        ambientTempFactor = 1.0
+      } = opts;
+      const z = DATA.ZONES[state.world_state.current_zone];
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const ch4 = state.player_state.channels.ch4_mental_fortitude;
+      const ch3List = state.player_state.channels.ch3_bodily_toll;
+
+      for (let t = 0; t < ticks; t++) {
+        state.world_state.time_ticks += 1;
+
+        // 1. Timers decay
+        if (ch1.stim_buffer_ticks > 0) ch1.stim_buffer_ticks -= 1;
+        if (ch2.suppression_ticks > 0) {
+          ch2.suppression_ticks -= 1;
+          if (ch2.suppression_ticks === 0) ch2.suppression = 0;
+        }
+        ch2.acute_pain = Math.max(0, ch2.acute_pain - 4);
+        ch2.sources.shock = Math.max(0, ch2.sources.shock - 3);
+        ch2.sources.breath = Math.max(0, ch2.sources.breath - 5);
+
+        // 2. Bladder climbs naturally
+        ch2.sources.bladder = clamp(ch2.sources.bladder + 2.5, 0, 45);
+
+        // 3. Temperature exposure
+        let prot = veh.weather_protection;
+        if (sheltered) prot = 1.0;
+        if (state.vehicle_state.mounts.includes("roof_solar")) prot = Math.min(1.0, prot + 0.05);
+        const targetTemp = Math.round(z.ambient_temp_target * (1 - prot) * ambientTempFactor);
+        if (ch2.sources.temperature < targetTemp) {
+          ch2.sources.temperature = Math.min(targetTemp, ch2.sources.temperature + 4);
+        } else if (ch2.sources.temperature > targetTemp) {
+          ch2.sources.temperature = Math.max(targetTemp, ch2.sources.temperature - 5);
+        }
+
+        // 4. Hygiene drift
+        const hygDrain = sheltered ? 0.2 : z.ambient_hygiene_drain * (1 - prot * 0.5);
+        state.player_state.hygiene = clamp(Math.round((state.player_state.hygiene - hygDrain) * 10) / 10, 0, 100);
+
+        // 5. Ch3 condition progression
+        for (let i = ch3List.length - 1; i >= 0; i--) {
+          const tok = ch3List[i];
+          const step = tok.treated ? 2 : 0.5;
+          tok.ticks_remaining -= step;
+          if (tok.ticks_remaining <= 0) {
+            this.pushLog(state, `Recovered from ${tok.name}.`, "good");
+            ch3List.splice(i, 1);
+          }
+        }
+
+        // 6. Recompute Ch2 & apply threshold escalations
+        const ch2Val = this.recomputeCh2(state);
+        const ch4Buffer = ch4.current >= 70 ? 0.65 : 1.0;
+
+        if (ch2Val >= CONFIG.CH2_THRESHOLDS.severe) {
+          ch1.current = Math.max(0, ch1.current - Math.round(6 * ch4Buffer));
+          ch1.current_max = Math.max(30, ch1.current_max - 1);
+          this.addCh4Delta(state, -4 * ch4Buffer);
+          ch2.overflow_ticks += 1;
+          if (ch2.overflow_ticks >= 3) {
+            ch2.overflow_ticks = 0;
+            const spillCond = this.pickCh2SpilloverCondition(state);
+            this.addCh3Condition(state, spillCond);
+            this.pushLog(
+              state,
+              `Severe Channel 2 stress spilled over into ${DATA.CH3_CONDITIONS[spillCond].name}!`,
+              "danger"
+            );
+          }
+        } else if (ch2Val >= CONFIG.CH2_THRESHOLDS.moderate) {
+          ch1.current = Math.max(0, ch1.current - Math.round(3 * ch4Buffer));
+          this.addCh4Delta(state, -2 * ch4Buffer);
+          ch2.overflow_ticks = Math.max(0, ch2.overflow_ticks - 1);
+        } else {
+          ch2.overflow_ticks = 0;
+        }
+
+        // 7. Ch4 misery drain from low hygiene or exposed weather
+        if (state.player_state.hygiene < 30) {
+          this.addCh4Delta(state, -2);
+        }
+        if (!sheltered && prot < 0.2 && z.ambient_temp_target >= 20) {
+          this.addCh4Delta(state, -2);
+        }
+
+        // 8. Ch1 dual-curve recovery (only if below severe stress)
+        if (!skipCh1Recovery && ch2Val < CONFIG.CH2_THRESHOLDS.severe) {
+          const effMax = this.effectiveCh1Max(state);
+          if (ch1.curve_mode === "spring") {
+            ch1.current = Math.min(effMax, ch1.current + 10);
+          } else {
+            const regen = ch1.stim_buffer_ticks > 0 ? 5 : 3;
+            ch1.current = Math.min(effMax, ch1.current + regen);
+            ch1.recent_heavy_spend = Math.max(0, ch1.recent_heavy_spend - 10);
+            if (ch1.recent_heavy_spend === 0 && ch1.current >= effMax * 0.65) {
+              ch1.curve_mode = "spring";
+            }
+          }
+        }
+
+        // Clamp Ch1 to effectiveMax
+        ch1.current = clamp(Math.round(ch1.current), 0, this.effectiveCh1Max(state));
+      }
+    },
+
+    pickCh2SpilloverCondition(state) {
+      const s = state.player_state.channels.ch2_acute_stress.sources;
+      const z = state.world_state.current_zone;
+      if (s.bladder >= s.temperature && s.bladder >= s.pain) return "renal_spasm";
+      if (s.temperature >= s.pain) {
+        if (z === "frosted_over") return "frostnip";
+        if (z === "wild_west") return "heat_exhaustion";
+        return "spore_cough";
+      }
+      return "cracked_rib";
+    },
+
+    relieveBladder(state, mode = "bush") {
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const hasRvToilet =
+        state.vehicle_state.is_live_in_shelter &&
+        (state.vehicle_state.mounts.includes("cabin_galley_toilet") || mode === "rv");
+
+      if (mode === "rv" && !state.vehicle_state.is_live_in_shelter) {
+        return { ok: false, msg: "Requires Live-In RV cabin." };
+      }
+
+      ch2.sources.bladder = 0;
+      this.recomputeCh2(state);
+      if (hasRvToilet || mode === "stop") {
+        this.pushLog(state, "Relieved bladder cleanly; acute pressure dropped.", "good");
+      } else {
+        state.player_state.hygiene = Math.max(0, state.player_state.hygiene - 3);
+        this.pushLog(state, "Pulled over at a roadside ditch to relieve bladder (-3 Hygiene).", "normal");
+      }
+      return { ok: true };
+    },
+
+    useItem(state, containerKey, index) {
+      const bag = state.player_state.inventory[containerKey];
+      if (!bag || index < 0 || index >= bag.length) return { ok: false, msg: "Item not found." };
+      const itemId = bag[index];
+      const item = DATA.ITEMS[itemId];
+      if (!item) return { ok: false, msg: "Unknown item." };
+
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const effMax = this.effectiveCh1Max(state);
+      let consumed = true;
+      let msg = `Used ${item.name}.`;
+
+      switch (itemId) {
+        case "stim_ampoule":
+          // Stims inject exertion & buffer drain, NEVER restore decayed current_max
+          ch1.current = Math.min(effMax, ch1.current + 28);
+          ch1.stim_buffer_ticks = 6;
+          msg = "Injected Camphor Stim (+28 Exertion, 6-tick drain buffer; ceiling unchanged).";
+          break;
+        case "painkiller":
+          ch2.suppression = 25;
+          ch2.suppression_ticks = 6;
+          this.recomputeCh2(state);
+          msg = "Swallowed Willow-Sal Painkiller (-25 Acute Stress suppression for 6 ticks).";
+          break;
+        case "bandage":
+        case "splint":
+        case "antiseptic": {
+          const treatedOne = this.applyMedicalTreatment(state, itemId);
+          if (!treatedOne) {
+            consumed = false;
+            msg = `No untreated Condition needs ${item.name}.`;
+          } else {
+            msg = `Treated ${treatedOne.name} with ${item.name} (penalties halved, healing 2x).`;
+          }
+          break;
+        }
+        case "dry_cloth": {
+          state.player_state.hygiene = clamp(state.player_state.hygiene + 26, 0, 100);
+          ch2.sources.temperature = Math.max(0, ch2.sources.temperature - 12);
+          this.addCh4Delta(state, 5);
+          const rash = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === "soaked_chill_rash" && !c.treated);
+          if (rash) rash.treated = true;
+          this.recomputeCh2(state);
+          msg = "Dried off with Waxed Cloth (+26 Hygiene, -12 Temp Stress, +5 Fortitude).";
+          break;
+        }
+        case "salt_pouch": {
+          state.player_state.hygiene = clamp(state.player_state.hygiene + 14, 0, 100);
+          const rash = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === "soaked_chill_rash" && !c.treated);
+          if (rash) rash.treated = true;
+          this.recomputeCh2(state);
+          msg = "Dusted gear with Curing Salt (+14 Hygiene).";
+          break;
+        }
+        case "hand_warmer": {
+          ch2.sources.temperature = Math.max(0, ch2.sources.temperature - 24);
+          this.addCh4Delta(state, 6);
+          const frost = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === "frostnip" && !c.treated);
+          if (frost) frost.treated = true;
+          this.recomputeCh2(state);
+          msg = "Cracked Charcoal Hand Warmer (-24 Cold Stress, +6 Fortitude).";
+          break;
+        }
+        case "canteen_full": {
+          ch2.sources.temperature = Math.max(0, ch2.sources.temperature - 18);
+          ch2.sources.bladder = clamp(ch2.sources.bladder + 12, 0, 45);
+          this.addCh4Delta(state, 6);
+          const heat = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === "heat_exhaustion" && !c.treated);
+          if (heat) heat.treated = true;
+          this.recomputeCh2(state);
+          msg = "Drank Full Canteen (-18 Heat Stress, +6 Fortitude, +12 Bladder).";
+          break;
+        }
+        case "ration_pack":
+          ch1.current = Math.min(effMax, ch1.current + 16);
+          this.addCh4Delta(state, 8);
+          msg = "Ate Tin Ration Pack (+16 Exertion, +8 Fortitude).";
+          break;
+        case "hot_ration":
+          ch1.current = Math.min(effMax, ch1.current + 18);
+          ch2.sources.temperature = Math.max(0, ch2.sources.temperature - 18);
+          this.addCh4Delta(state, 18);
+          this.recomputeCh2(state);
+          msg = "Ate Self-Heating Stew (+18 Exertion, +18 Fortitude, -18 Cold Stress).";
+          break;
+        case "tobacco_flask":
+          this.addCh4Delta(state, 16);
+          ch2.sources.shock = Math.max(0, ch2.sources.shock - 10);
+          state.player_state.hygiene = Math.max(0, state.player_state.hygiene - 6);
+          this.recomputeCh2(state);
+          msg = "Shared a pull of Spiced Spirits (+16 Fortitude, -10 Shock, -6 Hygiene).";
+          break;
+        case "jerrycan": {
+          const maxFuel = DATA.VEHICLES[state.vehicle_state.chassis_id].max_fuel;
+          if (maxFuel <= 0) {
+            consumed = false;
+            msg = "Your Rusty Tricycle takes no fuel.";
+          } else {
+            state.vehicle_state.fuel = Math.min(maxFuel, state.vehicle_state.fuel + 32);
+            msg = `Poured Fuel Jerrycan (+32 Fuel -> ${state.vehicle_state.fuel}/${maxFuel}).`;
+          }
+          break;
+        }
+        case "spare_parts":
+        case "scrap_metal": {
+          const maxInt = DATA.VEHICLES[state.vehicle_state.chassis_id].max_integrity;
+          const gain = itemId === "spare_parts" ? 32 : 12;
+          if (itemId === "spare_parts") this.spendCh1(state, 8);
+          state.vehicle_state.integrity = Math.min(maxInt, state.vehicle_state.integrity + gain);
+          msg = `Patched vehicle with ${item.name} (+${gain} Integrity -> ${state.vehicle_state.integrity}/${maxInt}).`;
+          break;
+        }
+        case "cloth_mask":
+          state.player_state.equipped_mask = !state.player_state.equipped_mask;
+          consumed = false;
+          msg = state.player_state.equipped_mask ? "Mask equipped." : "Mask removed.";
+          break;
+        default:
+          consumed = false;
+          msg = `${item.name} is used for trade, raids, or shelter.`;
+          break;
+      }
+
+      if (consumed) bag.splice(index, 1);
+      this.pushLog(state, msg, consumed ? "good" : "normal");
+      return { ok: consumed, msg };
+    },
+
+    applyMedicalTreatment(state, itemId) {
+      const list = state.player_state.channels.ch3_bodily_toll;
+      const target = list.find(
+        (c) =>
+          !c.treated &&
+          (c.required_treatment === itemId ||
+            (DATA.ITEMS[itemId].treatment_for && DATA.ITEMS[itemId].treatment_for.includes(c.category)))
+      );
+      if (!target) return null;
+      target.treated = true;
+      this.recomputeCh2(state);
+      return target;
+    },
+
+    hasItemAnywhere(state, itemId) {
+      const inv = state.player_state.inventory;
+      return inv.passenger_go_bag.includes(itemId) || inv.vehicle_trunk.includes(itemId);
+    },
+
+    removeItemAnywhere(state, itemId) {
+      const inv = state.player_state.inventory;
+      let idx = inv.passenger_go_bag.indexOf(itemId);
+      if (idx !== -1) { inv.passenger_go_bag.splice(idx, 1); return true; }
+      idx = inv.vehicle_trunk.indexOf(itemId);
+      if (idx !== -1) { inv.vehicle_trunk.splice(idx, 1); return true; }
+      return false;
+    },
+
+    toggleMask(state) {
+      if (!state.player_state.equipped_mask && !this.hasItemAnywhere(state, "cloth_mask")) {
+        return { ok: false, msg: "No Stitched Road Mask in Go-Bag or Trunk." };
+      }
+      state.player_state.equipped_mask = !state.player_state.equipped_mask;
+      this.pushLog(
+        state,
+        state.player_state.equipped_mask
+          ? "Equipped Stitched Road Mask (raids conceal faction identity)."
+          : "Removed Road Mask.",
+        "normal"
+      );
+      return { ok: true };
+    },
+
+    // =========================================================================
+    // SLEEP & EXPOSURE TABLE
+    // =========================================================================
+    executeRest(state, mode = "auto", forcedExposureRoll = null) {
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const isRV = state.vehicle_state.is_live_in_shelter;
+      const hasTent = this.hasItemAnywhere(state, "tarp_tent");
+
+      let resolvedMode = mode;
+      if (resolvedMode === "auto") {
+        if (isRV) resolvedMode = "rv";
+        else if (hasTent) resolvedMode = "tent";
+        else resolvedMode = "rough";
+      }
+
+      const sheltered = resolvedMode === "rv" || resolvedMode === "inn" || resolvedMode === "rented";
+      this.advanceTicks(state, CONFIG.TICKS_PER_SLEEP_CYCLE, {
+        sheltered,
+        skipCh1Recovery: true,
+        ambientTempFactor: resolvedMode === "tent" ? 0.45 : 1.0
+      });
+
+      if (resolvedMode === "rv" || resolvedMode === "inn") {
+        ch1.current_max = ch1.base_max;
+        ch1.curve_mode = "spring";
+        ch1.recent_heavy_spend = 0;
+        ch1.current = this.effectiveCh1Max(state);
+        ch2.sources.temperature = 0;
+        if (
+          resolvedMode === "inn" ||
+          state.vehicle_state.mounts.includes("cabin_galley_toilet") ||
+          isRV
+        ) {
+          ch2.sources.bladder = 0;
+        }
+        if (resolvedMode === "rv" && state.vehicle_state.mounts.includes("fresh_water_tank")) {
+          state.player_state.hygiene = Math.min(100, state.player_state.hygiene + 12);
+        }
+        const bonus = resolvedMode === "rv" && state.vehicle_state.mounts.includes("cabin_galley_toilet") ? 17 : 12;
+        this.addCh4Delta(state, resolvedMode === "inn" ? 15 : bonus);
+        this.recomputeCh2(state);
+        const label = resolvedMode === "inn" ? "Walled Inn bed" : "Live-In RV cabin";
+        this.pushLog(state, `Slept deeply in ${label}: full Ch1 ceiling restored (${ch1.current_max}/${ch1.base_max}).`, "good");
+        return { ok: true, mode: resolvedMode, interrupted: false, exposure: null };
+      }
+
+      if (resolvedMode === "rented" || resolvedMode === "tent") {
+        const gain = Math.max(15, Math.round((ch1.base_max - ch1.current_max) * 0.65));
+        ch1.current_max = Math.min(ch1.base_max, ch1.current_max + gain);
+        ch1.curve_mode = "spring";
+        ch1.recent_heavy_spend = 0;
+        ch1.current = this.effectiveCh1Max(state);
+        if (resolvedMode === "rented") ch2.sources.temperature = 0;
+        this.addCh4Delta(state, resolvedMode === "rented" ? 8 : 3);
+        this.recomputeCh2(state);
+        this.pushLog(
+          state,
+          `Rested in ${resolvedMode === "rented" ? "rented shelter" : "oiled tarp-tent"}: partial ceiling recovery (${ch1.current_max}/${ch1.base_max}).`,
+          "good"
+        );
+        return { ok: true, mode: resolvedMode, interrupted: false, exposure: null };
+      }
+
+      // Sleeping Rough (exposed outdoors without RV / rented room / tent)
+      const exposure = this.rollSleepingRoughExposure(state, forcedExposureRoll);
+      const interrupted = exposure.interrupted;
+      const ceilingGain = interrupted ? 3 : 8;
+      ch1.current_max = Math.min(ch1.base_max, ch1.current_max + ceilingGain);
+      ch1.current = Math.min(this.effectiveCh1Max(state), ch1.current + (interrupted ? 22 : 42));
+      this.addCh4Delta(state, interrupted ? -11 : -6);
+      this.recomputeCh2(state);
+      return { ok: true, mode: "rough", interrupted, exposure };
+    },
+
+    rollSleepingRoughExposure(state, forcedRoll = null) {
+      const z = DATA.ZONES[state.world_state.current_zone];
+      const r = forcedRoll !== null ? forcedRoll : Math.random();
+      const entry = z.exposure_table.find((e) => r <= e.prob) || z.exposure_table[z.exposure_table.length - 1];
+      let interrupted = false;
+      if (entry.cond) {
+        this.addCh3Condition(state, entry.cond);
+        interrupted = true;
+      }
+      if (entry.ambush) {
+        interrupted = true;
+        this.addCh2Source(state, "shock", 18);
+        this.damageVehicle(state, 10, "night scavengers");
+      }
+      this.pushLog(state, `Rough Sleep Exposure: ${entry.msg}`, interrupted ? "danger" : "warn");
+      return { ...entry, interrupted };
+    },
+
+    // =========================================================================
+    // 1-IN-1000 OOPSIE ROLL
+    // =========================================================================
+    rollOopsie(state, forcedRoll = null, forcedIndex = null) {
+      const r = forcedRoll !== null ? forcedRoll : Math.random();
+      if (r >= CONFIG.OOPSIE_ROLL_CHANCE) return null;
+      const idx =
+        forcedIndex !== null
+          ? clamp(forcedIndex, 0, DATA.OOPSIE_TABLE.length - 1)
+          : Math.floor(Math.random() * DATA.OOPSIE_TABLE.length);
+      const oops = DATA.OOPSIE_TABLE[idx];
+      oops.apply(state, this);
+      this.pushLog(state, oops.text, "danger");
+      return oops;
+    },
+
+    // =========================================================================
+    // WORLD, ZONE, LANDMARK & CHECKPOINT NAVIGATION
+    // =========================================================================
+    generateArea(state, allowCheckpoint = false) {
+      const ws = state.world_state;
+      const z = DATA.ZONES[ws.current_zone];
+
+      if (allowCheckpoint && ws.zone_area_index > ws.zone_length) {
+        return {
+          is_checkpoint: true,
+          weather: z.weathers[Math.floor(Math.random() * z.weathers.length)],
+          pois: [
+            {
+              uid: `cp_${ws.area_counter}`,
+              kind: "checkpoint",
+              stop_id: DATA.CHECKPOINT.id,
+              name: DATA.CHECKPOINT.name,
+              desc: DATA.CHECKPOINT.desc
+            }
+          ]
+        };
+      }
+
+      // Check if Landmark target reached 0 areas remaining
+      const lmTarget = ws.active_landmark_target;
+      const pois = [];
+      if (lmTarget && lmTarget.zone === ws.current_zone && lmTarget.areas_remaining <= 0) {
+        const lmStop = DATA.STOP_ARCHETYPES[lmTarget.stop_id];
+        pois.push({
+          uid: `lm_${ws.area_counter}`,
+          kind: "landmark",
+          stop_id: lmStop.id,
+          name: lmStop.name,
+          desc: lmStop.desc
+        });
+      }
+
+      // Pick 2-3 zone stops
+      const pool = [...z.stop_pool];
+      const count = 2 + (ws.area_counter % 2);
+      for (let i = 0; i < count && pool.length > 0; i++) {
+        const pickIdx = Math.floor(Math.random() * pool.length);
+        const stopId = pool.splice(pickIdx, 1)[0];
+        const stopDef = DATA.STOP_ARCHETYPES[stopId];
+        pois.push({
+          uid: `stop_${ws.area_counter}_${i}`,
+          kind: "stop",
+          stop_id: stopDef.id,
+          name: stopDef.name,
+          desc: stopDef.desc
+        });
+      }
+
+      return {
+        is_checkpoint: false,
+        weather: z.weathers[Math.floor(Math.random() * z.weathers.length)],
+        pois
+      };
+    },
+
+    travelForward(state, opts = {}) {
+      if (state.active_stop) return { ok: false, msg: "Depart the current stop first." };
+      if (state.active_raid) return { ok: false, msg: "Finish the active raid first." };
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+
+      if (state.vehicle_state.integrity <= 20 && state.vehicle_state.chassis_id !== "rusty_tricycle") {
+        return {
+          ok: false,
+          msg: "Vehicle hull is crippled (<=20 Integrity). Repair it, or pry the trunk and abandon to Rusty Tricycle."
+        };
+      }
+
+      const towardLandmark = Boolean(opts.towardLandmark && state.world_state.active_landmark_target);
+      let fuelDraw = veh.fuel_per_area;
+      if (state.vehicle_state.mounts.includes("roof_solar") && fuelDraw > 0) {
+        fuelDraw = Math.max(1, fuelDraw - 2);
+      }
+
+      let pushMode = false;
+      if (fuelDraw > 0 && state.vehicle_state.fuel < fuelDraw) {
+        if (!opts.emergencyPush) {
+          return {
+            ok: false,
+            needs_push: true,
+            msg: "Tank too low for motorized cruise! Refuel, use Emergency Push (14 Exertion), or abandon to Tricycle."
+          };
+        }
+        pushMode = true;
+        state.vehicle_state.fuel = 0;
+        this.spendCh1(state, 14);
+      } else {
+        state.vehicle_state.fuel = Math.max(0, state.vehicle_state.fuel - fuelDraw);
+        this.spendCh1(state, veh.travel_exertion);
+      }
+
+      const ws = state.world_state;
+      const z = DATA.ZONES[ws.current_zone];
+
+      // Integrity wear from terrain
+      const wear = Math.max(1, Math.round(2 * z.integrity_wear_mult));
+      state.vehicle_state.integrity = Math.max(0, state.vehicle_state.integrity - wear);
+      if (state.vehicle_state.integrity === 0) {
+        this.handleVehicleDestruction(state, "chassis breakdown on rough road");
+      }
+
+      // Advance world ticks
+      this.advanceTicks(state, CONFIG.TICKS_PER_AREA_TRAVEL);
+
+      // Advance area counter & landmark countdown
+      ws.area_counter += 1;
+      if (towardLandmark && ws.active_landmark_target) {
+        ws.active_landmark_target.areas_remaining = Math.max(
+          0,
+          ws.active_landmark_target.areas_remaining - 1
+        );
+      } else {
+        ws.zone_area_index += 1;
+      }
+
+      const hitBorder = !towardLandmark && ws.zone_area_index > ws.zone_length;
+      state.current_area = this.generateArea(state, hitBorder);
+      ws.weather = state.current_area.weather;
+
+      // Silent 1-in-1000 oopsie roll
+      this.rollOopsie(state, opts.forcedOopsieRoll ?? null);
+
+      if (towardLandmark && ws.active_landmark_target) {
+        if (ws.active_landmark_target.areas_remaining === 0) {
+          this.pushLog(
+            state,
+            `Landmark sighted dead ahead: ${ws.active_landmark_target.name}!`,
+            "atlas"
+          );
+          // Clear target once spawned
+          ws.discovered_landmarks.push(ws.active_landmark_target.id);
+        } else {
+          this.pushLog(
+            state,
+            `Steered toward ${ws.active_landmark_target.name} (${ws.active_landmark_target.areas_remaining} areas left).`,
+            "atlas"
+          );
+        }
+      } else if (hitBorder) {
+        this.pushLog(
+          state,
+          `Approached ${DATA.CHECKPOINT.name} guarding the border out of ${z.shortName}.`,
+          "atlas"
+        );
+      } else {
+        this.pushLog(
+          state,
+          `${pushMode ? "Pushed rig" : "Cruised"} to Area ${ws.zone_area_index}/${ws.zone_length} in ${z.shortName}.`,
+          "normal"
+        );
+      }
+
+      return { ok: true };
+    },
+
+    discoverLandmarkClue(state, forced = false) {
+      const ws = state.world_state;
+      const z = DATA.ZONES[ws.current_zone];
+      if (!z.landmark) return null;
+      if (ws.active_landmark_target && ws.active_landmark_target.id === z.landmark.id) return null;
+      if (ws.discovered_landmarks.includes(z.landmark.id) && !forced) return null;
+
+      ws.active_landmark_target = {
+        id: z.landmark.id,
+        name: z.landmark.name,
+        stop_id: z.landmark.stop_id,
+        zone: ws.current_zone,
+        areas_remaining: CONFIG.LANDMARK_CLUE_DISTANCE
+      };
+      this.addCh4Delta(state, 5);
+      this.pushLog(
+        state,
+        `Landmark Clue uncovered: ${z.landmark.name} lies ${CONFIG.LANDMARK_CLUE_DISTANCE} areas off-route!`,
+        "atlas"
+      );
+      return ws.active_landmark_target;
+    },
+
+    enterStop(state, poiUid) {
+      if (!state.current_area) return { ok: false, msg: "No area loaded." };
+      const poi = state.current_area.pois.find((p) => p.uid === poiUid);
+      if (!poi) return { ok: false, msg: "Location not found." };
+
+      if (poi.kind === "checkpoint") {
+        state.active_stop = {
+          uid: poi.uid,
+          kind: "checkpoint",
+          stop_id: DATA.CHECKPOINT.id,
+          name: DATA.CHECKPOINT.name,
+          faction: DATA.CHECKPOINT.faction,
+          entered_gate: state.world_state.checkpoint_unlocked,
+          scavenged: false,
+          inspected: false
+        };
+        this.pushLog(state, `Pulled up to the concrete gates of ${DATA.CHECKPOINT.name}.`, "atlas");
+        return { ok: true };
+      }
+
+      const def = DATA.STOP_ARCHETYPES[poi.stop_id];
+      state.active_stop = {
+        uid: poi.uid,
+        kind: poi.kind,
+        stop_id: def.id,
+        name: def.name,
+        faction: def.faction,
+        archetype: def.archetype,
+        stock: [...def.stock],
+        scavenged: false,
+        inspected: false,
+        clue_rolled: false
+      };
+      if (poi.kind === "landmark") {
+        this.addCh4Delta(state, 10);
+        if (state.world_state.active_landmark_target?.id === def.id) {
+          state.world_state.active_landmark_target = null;
+        }
+      }
+      this.pushLog(state, `Pulled in at ${def.name}.`, "normal");
+      return { ok: true };
+    },
+
+    leaveStop(state) {
+      if (!state.active_stop) return { ok: false };
+      if (state.active_raid) return { ok: false, msg: "Cannot leave during an active raid." };
+      const name = state.active_stop.name;
+      state.active_stop = null;
+      this.pushLog(state, `Pulled back onto the road from ${name}.`, "normal");
+      return { ok: true };
+    },
+
+    enterCheckpoint(state, method = "marks") {
+      const cp = DATA.CHECKPOINT;
+      if (!state.active_stop || state.active_stop.kind !== "checkpoint") {
+        return { ok: false, msg: "Not at a Checkpoint gate." };
+      }
+      if (state.active_stop.entered_gate) return { ok: true, msg: "Already cleared gate." };
+
+      if (method === "reputation") {
+        if ((state.player_state.reputation.checkpoint_union || 0) < cp.rep_threshold) {
+          return { ok: false, msg: `Requires ${cp.rep_threshold}+ Kilnwall Union reputation.` };
+        }
+      } else if (method === "permit") {
+        if (!this.removeItemAnywhere(state, "transit_permit")) {
+          return { ok: false, msg: "No Stamped Transit Permit in cargo." };
+        }
+      } else if (method === "marks") {
+        if (state.currencies.kiln_marks < cp.toll_marks) {
+          return { ok: false, msg: `Need ${cp.toll_marks} Kiln Marks.` };
+        }
+        state.currencies.kiln_marks -= cp.toll_marks;
+      } else if (method === "labor") {
+        this.spendCh1(state, cp.labor_exertion_cost);
+        this.advanceTicks(state, 2);
+      } else {
+        return { ok: false, msg: "Unknown gate entry method." };
+      }
+
+      state.active_stop.entered_gate = true;
+      state.world_state.checkpoint_unlocked = true;
+      this.addCh4Delta(state, 6);
+      this.pushLog(state, `Cleared ${cp.name} entry (${method}).`, "good");
+      return { ok: true };
+    },
+
+    crossCheckpointToNextZone(state) {
+      if (!state.active_stop || state.active_stop.kind !== "checkpoint" || !state.active_stop.entered_gate) {
+        return { ok: false, msg: "Clear the Kilnwall Gate entry check first." };
+      }
+      const ws = state.world_state;
+      ws.zone_cycle_index = (ws.zone_cycle_index + 1) % DATA.ZONE_ORDER.length;
+      const nextZoneId = DATA.ZONE_ORDER[ws.zone_cycle_index];
+      const [minA, maxA] = CONFIG.ZONE_AREA_RANGE;
+      ws.current_zone = nextZoneId;
+      ws.zone_area_index = 1;
+      ws.zone_length = minA + (ws.area_counter % (maxA - minA + 1));
+      ws.checkpoint_unlocked = false;
+      ws.active_landmark_target = null;
+
+      state.active_stop = null;
+      this.advanceTicks(state, CONFIG.TICKS_PER_AREA_TRAVEL);
+      state.current_area = this.generateArea(state, false);
+      ws.weather = state.current_area.weather;
+      this.pushLog(state, `Crossed Kilnwall Gate into ${DATA.ZONES[nextZoneId].name}!`, "atlas");
+      return { ok: true, nextZone: nextZoneId };
+    },
+
+    // =========================================================================
+    // CARGO SPLIT: GO-BAG VS TRUNK & EVACUATION / PRYING
+    // =========================================================================
+    moveCargo(state, fromKey, index, toKey) {
+      if (fromKey === toKey) return { ok: false };
+      const inv = state.player_state.inventory;
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const maxSlots = toKey === "passenger_go_bag" ? veh.passenger_slots : veh.trunk_slots;
+      if (inv[toKey].length >= maxSlots) {
+        return { ok: false, msg: `${toKey === "passenger_go_bag" ? "Go-Bag" : "Trunk"} is full (${maxSlots} slots).` };
+      }
+      const item = inv[fromKey].splice(index, 1)[0];
+      if (!item) return { ok: false };
+      inv[toKey].push(item);
+      return { ok: true };
+    },
+
+    damageVehicle(state, dmg, source = "impact") {
+      state.vehicle_state.integrity = Math.max(0, state.vehicle_state.integrity - dmg);
+      if (state.vehicle_state.integrity === 0 && state.vehicle_state.chassis_id !== "rusty_tricycle") {
+        this.handleVehicleDestruction(state, source);
+      }
+    },
+
+    handleVehicleDestruction(state, reason = "destroyed") {
+      const lostCount = state.player_state.inventory.vehicle_trunk.length;
+      state.player_state.inventory.vehicle_trunk = [];
+      state.vehicle_state = {
+        chassis_id: "rusty_tricycle",
+        integrity: DATA.VEHICLES.rusty_tricycle.max_integrity,
+        fuel: 0,
+        is_live_in_shelter: false,
+        mounts: []
+      };
+      this.addCh4Delta(state, -14);
+      this.addCh2Source(state, "shock", 18);
+      this.pushLog(
+        state,
+        `EVACUATED (${reason})! Go-Bag saved; ${lostCount} Trunk items lost. Dropped to Rusty Tricycle.`,
+        "danger"
+      );
+    },
+
+    pryJammedTrunk(state) {
+      const inv = state.player_state.inventory;
+      if (inv.vehicle_trunk.length === 0) {
+        return { ok: false, msg: "Trunk is already empty." };
+      }
+      const ch1 = state.player_state.channels.ch1_exertion;
+      if (ch1.current < 14) {
+        return { ok: false, msg: "Not enough Exertion (need >=14) to pry the jammed latch." };
+      }
+      this.spendCh1(state, 22);
+      this.advanceTicks(state, 1);
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const rescued = [];
+      for (let i = 0; i < 2 && inv.vehicle_trunk.length > 0; i++) {
+        if (inv.passenger_go_bag.length < veh.passenger_slots) {
+          const item = inv.vehicle_trunk.shift();
+          inv.passenger_go_bag.push(item);
+          rescued.push(DATA.ITEMS[item].name);
+        }
+      }
+      const msg = rescued.length
+        ? `Pried open jammed trunk: moved ${rescued.join(", ")} into Go-Bag.`
+        : "Pried the trunk open, but your Go-Bag is full! Drop/use Go-Bag items first.";
+      this.pushLog(state, msg, rescued.length ? "good" : "warn");
+      return { ok: rescued.length > 0, rescued, msg };
+    },
+
+    abandonCrippledVehicle(state) {
+      if (state.vehicle_state.chassis_id === "rusty_tricycle") return { ok: false };
+      this.handleVehicleDestruction(state, "abandoned crippled frame");
+      return { ok: true };
+    },
+
+    // =========================================================================
+    // WEIGHTED BARTER & CHECKPOINT ECONOMY
+    // =========================================================================
+    computeBarterValue(state, itemId, stopObj, isSellingToNpc = true) {
+      const item = DATA.ITEMS[itemId];
+      if (!item) return 0;
+      const z = DATA.ZONES[state.world_state.current_zone];
+      const zoneMult = (z.barter_weights && z.barter_weights[itemId]) || 1.0;
+      const stopDef = stopObj ? DATA.STOP_ARCHETYPES[stopObj.stop_id] : null;
+      const npcMult = (stopDef && stopDef.price_bias && stopDef.price_bias[itemId]) || 1.0;
+
+      const ch4 = state.player_state.channels.ch4_mental_fortitude.current;
+      const hyg = state.player_state.hygiene;
+      let playerLeverage = 1.0;
+      if (ch4 >= 70) playerLeverage += 0.08;
+      else if (ch4 < 35) playerLeverage -= 0.15;
+      if (hyg < 30) playerLeverage -= 0.1;
+
+      if (isSellingToNpc) {
+        return Math.max(2, Math.round(item.base_value * zoneMult * npcMult * playerLeverage));
+      } else {
+        // Buying from NPC costs slightly more if player has poor leverage
+        const askMult = 1.15 / Math.max(0.75, playerLeverage);
+        return Math.max(3, Math.round(item.base_value * zoneMult * npcMult * askMult));
+      }
+    },
+
+    executeBarter(state, offerEntries, askItemIds, laborExertion = 0) {
+      // offerEntries: [{ container: 'passenger_go_bag'|'vehicle_trunk', index: number }]
+      if (!state.active_stop || state.active_stop.kind === "checkpoint") {
+        return { ok: false, msg: "Use Kiln Marks inside Checkpoints." };
+      }
+      const stopObj = state.active_stop;
+      let offerTotal = laborExertion > 0 ? Math.round(laborExertion * 0.75) : 0;
+      for (const e of offerEntries) {
+        const id = state.player_state.inventory[e.container]?.[e.index];
+        if (!id) return { ok: false, msg: "Invalid offered item." };
+        offerTotal += this.computeBarterValue(state, id, stopObj, true);
+      }
+
+      let askTotal = 0;
+      for (const id of askItemIds) {
+        if (!stopObj.stock.includes(id)) return { ok: false, msg: `${DATA.ITEMS[id]?.name} unavailable.` };
+        askTotal += this.computeBarterValue(state, id, stopObj, false);
+      }
+
+      if (askItemIds.length === 0 && offerEntries.length === 0) {
+        return { ok: false, msg: "Select items to trade." };
+      }
+      if (offerTotal < askTotal) {
+        return { ok: false, msg: `Offer too low (${offerTotal} vs ${askTotal} trade weight).` };
+      }
+
+      // Check capacity after removal
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const bagCounts = {
+        passenger_go_bag: state.player_state.inventory.passenger_go_bag.length,
+        vehicle_trunk: state.player_state.inventory.vehicle_trunk.length
+      };
+      for (const e of offerEntries) bagCounts[e.container] -= 1;
+      const freeTotal =
+        (veh.passenger_slots - bagCounts.passenger_go_bag) +
+        (veh.trunk_slots - bagCounts.vehicle_trunk);
+      if (askItemIds.length > freeTotal) {
+        return { ok: false, msg: "Not enough Go-Bag + Trunk slots for received items." };
+      }
+
+      if (laborExertion > 0) {
+        this.spendCh1(state, laborExertion);
+        this.advanceTicks(state, 1);
+      }
+
+      // Remove offered items (sort descending index per container)
+      const byCont = { passenger_go_bag: [], vehicle_trunk: [] };
+      for (const e of offerEntries) byCont[e.container].push(e.index);
+      for (const cKey of ["passenger_go_bag", "vehicle_trunk"]) {
+        byCont[cKey].sort((a, b) => b - a);
+        for (const idx of byCont[cKey]) state.player_state.inventory[cKey].splice(idx, 1);
+      }
+
+      // Transfer asked items into Go-Bag first, then Trunk
+      for (const id of askItemIds) {
+        const sIdx = stopObj.stock.indexOf(id);
+        if (sIdx !== -1) stopObj.stock.splice(sIdx, 1);
+        if (state.player_state.inventory.passenger_go_bag.length < veh.passenger_slots) {
+          state.player_state.inventory.passenger_go_bag.push(id);
+        } else {
+          state.player_state.inventory.vehicle_trunk.push(id);
+        }
+      }
+
+      this.pushLog(
+        state,
+        `Bartered at ${stopObj.name}: gave ${offerTotal} value for ${askItemIds.map((id) => DATA.ITEMS[id].name).join(", ") || "goodwill"}.`,
+        "good"
+      );
+      return { ok: true, offerTotal, askTotal };
+    },
+
+    checkpointAction(state, action, arg) {
+      if (!state.active_stop || state.active_stop.kind !== "checkpoint" || !state.active_stop.entered_gate) {
+        return { ok: false, msg: "Must be inside Kilnwall Gate." };
+      }
+      const cur = state.currencies;
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+
+      if (action === "sell_item") {
+        const { container, index } = arg;
+        const id = state.player_state.inventory[container]?.[index];
+        if (!id) return { ok: false };
+        const marks = Math.max(4, Math.round(DATA.ITEMS[id].base_value * 0.9));
+        state.player_state.inventory[container].splice(index, 1);
+        cur.kiln_marks += marks;
+        this.pushLog(state, `Sold ${DATA.ITEMS[id].name} for ${marks} Kiln Marks.`, "good");
+        return { ok: true };
+      }
+
+      if (action === "buy_item") {
+        const item = DATA.ITEMS[arg];
+        if (!item) return { ok: false };
+        const cost = Math.round(item.base_value * 1.15);
+        if (cur.kiln_marks < cost) return { ok: false, msg: `Need ${cost} Kiln Marks.` };
+        if (state.player_state.inventory.vehicle_trunk.length < veh.trunk_slots) {
+          state.player_state.inventory.vehicle_trunk.push(arg);
+        } else if (state.player_state.inventory.passenger_go_bag.length < veh.passenger_slots) {
+          state.player_state.inventory.passenger_go_bag.push(arg);
+        } else {
+          return { ok: false, msg: "All cargo slots full." };
+        }
+        cur.kiln_marks -= cost;
+        this.pushLog(state, `Bought ${item.name} for ${cost} Kiln Marks.`, "good");
+        return { ok: true };
+      }
+
+      if (action === "buy_vehicle") {
+        const target = DATA.VEHICLES[arg];
+        if (!target) return { ok: false };
+        const tradeIn = Math.round(veh.price * 0.5);
+        const net = Math.max(0, target.price - tradeIn);
+        if (cur.kiln_marks + cur.union_scrip < net) {
+          return { ok: false, msg: `Need ${net} Marks/Scrip (after ${tradeIn} trade-in).` };
+        }
+        let rem = net;
+        const fromMarks = Math.min(cur.kiln_marks, rem);
+        cur.kiln_marks -= fromMarks;
+        rem -= fromMarks;
+        cur.union_scrip -= rem;
+
+        // Keep existing cargo (overflow drops to trunk/go-bag or converts to marks)
+        const allItems = [
+          ...state.player_state.inventory.passenger_go_bag,
+          ...state.player_state.inventory.vehicle_trunk
+        ];
+        state.player_state.inventory.passenger_go_bag = allItems.slice(0, target.passenger_slots);
+        state.player_state.inventory.vehicle_trunk = allItems.slice(
+          target.passenger_slots,
+          target.passenger_slots + target.trunk_slots
+        );
+        state.vehicle_state = {
+          chassis_id: target.id,
+          integrity: target.max_integrity,
+          fuel: Math.round(target.max_fuel * 0.75),
+          is_live_in_shelter: target.is_live_in_shelter,
+          mounts: []
+        };
+        this.pushLog(state, `Purchased ${target.name} chassis for ${net} Marks!`, "atlas");
+        return { ok: true };
+      }
+
+      if (action === "buy_mount") {
+        if (!state.vehicle_state.is_live_in_shelter) {
+          return { ok: false, msg: "Mounts require a Live-In RV chassis." };
+        }
+        const m = DATA.MOUNTS[arg];
+        if (!m || state.vehicle_state.mounts.includes(arg)) return { ok: false };
+        if (cur.kiln_marks < m.price) return { ok: false, msg: `Need ${m.price} Kiln Marks.` };
+        cur.kiln_marks -= m.price;
+        state.vehicle_state.mounts.push(arg);
+        this.pushLog(state, `Installed ${m.name} on Live-In RV.`, "good");
+        return { ok: true };
+      }
+
+      if (action === "clinic_heal") {
+        if (cur.kiln_marks < 22) return { ok: false, msg: "Civic Clinic costs 22 Kiln Marks." };
+        cur.kiln_marks -= 22;
+        state.player_state.channels.ch3_bodily_toll = [];
+        state.player_state.channels.ch2_acute_stress.acute_pain = 0;
+        this.recomputeCh2(state);
+        this.pushLog(state, "Civic Clinic cleared all Ch3 Bodily Toll conditions.", "good");
+        return { ok: true };
+      }
+
+      if (action === "inn_sleep") {
+        if (cur.kiln_marks < 14) return { ok: false, msg: "Walled Inn costs 14 Kiln Marks." };
+        cur.kiln_marks -= 14;
+        state.player_state.hygiene = Math.min(100, state.player_state.hygiene + 30);
+        this.executeRest(state, "inn");
+        return { ok: true };
+      }
+
+      if (action === "exchange_scrip") {
+        if (cur.kiln_marks < 10) return { ok: false, msg: "Need 10 Kiln Marks to mint Union Scrip." };
+        cur.kiln_marks -= 10;
+        cur.union_scrip += 12;
+        state.player_state.reputation.checkpoint_union += 2;
+        this.pushLog(state, "Exchanged 10 Marks for 12 Union Scrip (+2 Union Rep).", "good");
+        return { ok: true };
+      }
+
+      return { ok: false };
+    },
+
+    // =========================================================================
+    // STOP SERVICES & EXPLORATION
+    // =========================================================================
+    useStopService(state, serviceId) {
+      if (!state.active_stop) return { ok: false };
+      const stop = state.active_stop;
+      const def = DATA.STOP_ARCHETYPES[stop.stop_id];
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+
+      if (serviceId === "inspect") {
+        if (stop.inspected) return { ok: false, msg: "Already surveyed this stop's horizon." };
+        stop.inspected = true;
+        this.advanceTicks(state, 1);
+        const roll = Math.random();
+        if (def && roll <= (def.clue_chance || 0.5)) {
+          const clue = this.discoverLandmarkClue(state);
+          if (clue) return { ok: true, clue };
+        }
+        this.addCh4Delta(state, 3);
+        this.pushLog(state, `Surveyed the perimeter around ${stop.name}.`, "normal");
+        return { ok: true };
+      }
+
+      if (serviceId === "scavenge") {
+        if (stop.scavenged) return { ok: false, msg: "Already combed through the scrap here." };
+        stop.scavenged = true;
+        this.spendCh1(state, 14);
+        this.advanceTicks(state, 1);
+        this.rollOopsie(state);
+        const lootPool = def?.loot || ["scrap_metal"];
+        const found = lootPool[Math.floor(Math.random() * lootPool.length)];
+        const inv = state.player_state.inventory;
+        if (inv.passenger_go_bag.length < veh.passenger_slots) inv.passenger_go_bag.push(found);
+        else if (inv.vehicle_trunk.length < veh.trunk_slots) inv.vehicle_trunk.push(found);
+        else {
+          this.pushLog(state, `Found ${DATA.ITEMS[found].name}, but all cargo slots are full!`, "warn");
+          return { ok: true, found: null };
+        }
+        this.pushLog(state, `Scavenged ${DATA.ITEMS[found].name} from ${stop.name}.`, "good");
+        return { ok: true, found };
+      }
+
+      if (serviceId === "bathroom") {
+        return this.relieveBladder(state, "stop");
+      }
+
+      if (serviceId === "warm_up") {
+        ch2.sources.temperature = 0;
+        this.recomputeCh2(state);
+        this.addCh4Delta(state, 4);
+        this.advanceTicks(state, 1, { sheltered: true });
+        this.pushLog(state, `Warmed up by the pipes at ${stop.name}.`, "good");
+        return { ok: true };
+      }
+
+      if (serviceId === "bath") {
+        state.player_state.hygiene = clamp(state.player_state.hygiene + 35, 0, 100);
+        this.addCh4Delta(state, 6);
+        this.advanceTicks(state, 1, { sheltered: true });
+        this.pushLog(state, `Washed grime & spores off (+35 Hygiene, +6 Fortitude).`, "good");
+        return { ok: true };
+      }
+
+      if (serviceId === "rest_rented") {
+        this.executeRest(state, "rented");
+        return { ok: true };
+      }
+
+      if (serviceId === "rest_rough_safe") {
+        this.executeRest(state, "auto");
+        return { ok: true };
+      }
+
+      if (serviceId === "labor_trade") {
+        if (state.player_state.channels.ch1_exertion.current < 18) {
+          return { ok: false, msg: "Too exhausted for heavy shift labor (need >=18 Ch1)." };
+        }
+        this.spendCh1(state, 20);
+        this.advanceTicks(state, 2);
+        state.currencies.kiln_marks += 14;
+        const rewardPool = ["ration_pack", "canteen_full", "scrap_metal", "bandage"];
+        const reward = rewardPool[Math.floor(Math.random() * rewardPool.length)];
+        const inv = state.player_state.inventory;
+        if (inv.vehicle_trunk.length < veh.trunk_slots) inv.vehicle_trunk.push(reward);
+        else if (inv.passenger_go_bag.length < veh.passenger_slots) inv.passenger_go_bag.push(reward);
+        this.pushLog(state, `Worked a haul/pest shift: earned 14 Kiln Marks + ${DATA.ITEMS[reward].name}.`, "good");
+        return { ok: true };
+      }
+
+      if (serviceId === "repair") {
+        if (state.vehicle_state.integrity >= veh.max_integrity) {
+          return { ok: false, msg: "Vehicle integrity is already full." };
+        }
+        const costItem = this.removeItemAnywhere(state, "scrap_metal");
+        if (!costItem && state.currencies.kiln_marks < 12) {
+          return { ok: false, msg: "Need 1 Scrap Metal or 12 Kiln Marks for shop weld." };
+        }
+        if (!costItem) state.currencies.kiln_marks -= 12;
+        this.spendCh1(state, 10);
+        state.vehicle_state.integrity = Math.min(veh.max_integrity, state.vehicle_state.integrity + 35);
+        this.pushLog(state, `Shop repaired rig (+35 Integrity).`, "good");
+        return { ok: true };
+      }
+
+      if (serviceId === "clinic_light") {
+        if (state.player_state.channels.ch3_bodily_toll.length === 0) {
+          return { ok: false, msg: "No active Ch3 Bodily Toll tokens." };
+        }
+        if (state.currencies.kiln_marks < 10) return { ok: false, msg: "Medic asks 10 Kiln Marks." };
+        state.currencies.kiln_marks -= 10;
+        for (const tok of state.player_state.channels.ch3_bodily_toll) tok.treated = true;
+        this.recomputeCh2(state);
+        this.pushLog(state, "Field medic dressed all active wounds (penalties halved, healing 2x).", "good");
+        return { ok: true };
+      }
+
+      return { ok: false };
+    },
+
+    // =========================================================================
+    // RATIO-LOCKED 1v1 POOL COMBAT & RAID RESOLVER
+    // =========================================================================
+    startRaid(state, opts = {}) {
+      if (!state.active_stop) return { ok: false, msg: "Must be pulled up at a stop." };
+      if (state.active_raid) return { ok: false, msg: "Raid already active." };
+
+      const stop = state.active_stop;
+      const isCp = stop.kind === "checkpoint";
+      const def = isCp ? DATA.CHECKPOINT : DATA.STOP_ARCHETYPES[stop.stop_id];
+      const hireConvoy = Boolean(opts.hireConvoy);
+      const convoyCost = opts.convoyCost ?? 18;
+
+      if (hireConvoy) {
+        if (state.currencies.kiln_marks < convoyCost) {
+          return { ok: false, msg: `Hiring a raiding convoy requires ${convoyCost} Kiln Marks.` };
+        }
+        state.currencies.kiln_marks -= convoyCost;
+      }
+
+      const enemies = (def.defenders || []).map((d, idx) => ({
+        id: `e_${idx}`,
+        name: d.name,
+        hp: d.hp,
+        max_hp: d.hp,
+        atk: d.atk,
+        def: d.def,
+        status: "active" // active | downed | fled | surrendered
+      }));
+
+      const allies = hireConvoy
+        ? [
+            { id: "a_0", name: "Convoy Gunner", hp: 40, max_hp: 40, atk: 10, def: 3, status: "active" },
+            { id: "a_1", name: "Convoy Breacher", hp: 44, max_hp: 44, atk: 11, def: 4, status: "active" }
+          ]
+        : [];
+
+      const manualRoundsTotal = CONFIG.RAID_MANUAL_ROUNDS(enemies.length, allies.length);
+      const ch3SkillPen = this.getTotalSkillPenalty(state);
+      const maxPlayerHp = Math.max(40, 80 - ch3SkillPen * 2);
+
+      // Consume fixed raid time ticks up front (or on finish; spec: every raid consumes a fixed block of world Time ticks regardless of turn count)
+      this.advanceTicks(state, CONFIG.TICKS_PER_RAID);
+
+      state.active_raid = {
+        stop_id: stop.stop_id,
+        stop_name: stop.name,
+        faction: stop.faction,
+        is_offensive: true,
+        convoy_hired: hireConvoy,
+        convoy_initial_allies: allies.length,
+        convoy_payout_marks: hireConvoy ? 15 : 0,
+        betrayed: false,
+        unmasked: false,
+        manual_rounds_total: manualRoundsTotal,
+        current_round: 1,
+        player_hp: maxPlayerHp,
+        player_max_hp: maxPlayerHp,
+        player_guard: false,
+        locked_enemy_id: null,
+        enemies,
+        allies,
+        auto_pause_reason: null,
+        outcome: "ongoing",
+        combat_log: [
+          `Raid started at ${stop.name}. Pool: ${enemies.length} defenders vs You + ${allies.length} allies -> ${manualRoundsTotal} manual 1v1 round(s).`
+        ]
+      };
+
+      this.pushLog(
+        state,
+        `Initiated raid at ${stop.name} (${enemies.length} vs ${1 + allies.length} -> ${manualRoundsTotal} manual rounds, +${CONFIG.TICKS_PER_RAID} ticks).`,
+        "warn"
+      );
+      return { ok: true, raid: state.active_raid };
+    },
+
+    selectRaidTarget(state, enemyId) {
+      const raid = state.active_raid;
+      if (!raid || raid.outcome !== "ongoing") return { ok: false };
+      const target = raid.enemies.find((e) => e.id === enemyId && e.status === "active");
+      if (!target) return { ok: false, msg: "Select an active enemy." };
+      raid.locked_enemy_id = target.id;
+      raid.combat_log.unshift(`Round ${raid.current_round}/${raid.manual_rounds_total}: Locked into 1v1 duel vs ${target.name}.`);
+      return { ok: true };
+    },
+
+    betrayConvoy(state) {
+      const raid = state.active_raid;
+      if (!raid || !raid.convoy_hired || raid.betrayed || raid.outcome !== "ongoing") {
+        return { ok: false, msg: "No active hired convoy to betray." };
+      }
+      const rep = state.player_state.reputation[raid.faction] || 0;
+      if (rep < 5) {
+        return { ok: false, msg: `Requires >=5 reputation with ${DATA.FACTIONS[raid.faction]?.name || raid.faction} to flip sides.` };
+      }
+
+      raid.betrayed = true;
+      raid.is_offensive = false;
+      const oldDefenders = raid.enemies.filter((e) => e.status === "active");
+      const oldConvoy = raid.allies.filter((a) => a.status === "active");
+      raid.enemies = oldConvoy.map((a) => ({ ...a }));
+      raid.allies = oldDefenders.map((e) => ({ ...e }));
+      raid.locked_enemy_id = raid.enemies[0]?.id || null;
+      raid.manual_rounds_total = CONFIG.RAID_MANUAL_ROUNDS(raid.enemies.length, raid.allies.length);
+      raid.current_round = 1;
+      state.player_state.reputation.iron_marauders -= 20;
+      raid.combat_log.unshift(`MID-RAID BETRAYAL! Turned on hired convoy to defend ${raid.stop_name}! (Red-Axle Rep -20)`);
+      this.pushLog(state, `Betrayed raiding convoy to defend ${raid.stop_name}!`, "atlas");
+      return { ok: true };
+    },
+
+    raidTurn(state, action, arg = null) {
+      const raid = state.active_raid;
+      if (!raid || raid.outcome !== "ongoing") return { ok: false };
+
+      if (action === "dismiss_pause") {
+        raid.auto_pause_reason = null;
+        return { ok: true };
+      }
+
+      if (action === "flee") {
+        return this.resolveRaidExit(state, "fled");
+      }
+      if (action === "surrender") {
+        return this.resolveRaidExit(state, "surrendered");
+      }
+
+      const target = raid.enemies.find((e) => e.id === raid.locked_enemy_id && e.status === "active");
+      if (!target) return { ok: false, msg: "Choose a duel opponent first." };
+
+      raid.auto_pause_reason = null;
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const ch2Val = this.recomputeCh2(state);
+      const ch4Val = state.player_state.channels.ch4_mental_fortitude.current;
+      const hasMachete = state.player_state.inventory.passenger_go_bag.includes("machete");
+      const skillPen = this.getTotalSkillPenalty(state);
+      const ch2Penalty = Math.max(0, Math.floor((ch2Val - 35) / 15)) * (ch4Val >= 70 ? 0.65 : 1.0);
+      const atkBase = 13 + (hasMachete ? 6 : 0) - Math.round(skillPen * 0.5 + ch2Penalty);
+
+      if (action === "strike") {
+        this.spendCh1(state, 7);
+        const dmg = Math.max(5, atkBase - target.def + Math.floor(Math.random() * 5));
+        target.hp = Math.max(0, target.hp - dmg);
+        raid.combat_log.unshift(`You strike ${target.name} for ${dmg} dmg (${target.hp}/${target.max_hp} HP).`);
+      } else if (action === "heavy") {
+        this.spendCh1(state, 16);
+        const dmg = Math.max(8, Math.round(atkBase * 1.55) - target.def + Math.floor(Math.random() * 6));
+        target.hp = Math.max(0, target.hp - dmg);
+        raid.combat_log.unshift(`Heavy blow hits ${target.name} for ${dmg} dmg (${target.hp}/${target.max_hp} HP).`);
+      } else if (action === "guard") {
+        raid.player_guard = true;
+        ch1.current = Math.min(this.effectiveCh1Max(state), ch1.current + 12);
+        raid.combat_log.unshift("Raised guard and caught breath (+12 Exertion, halved incoming dmg).");
+      } else if (action === "item") {
+        // Combat quick-items ONLY come from Passenger Go-Bag!
+        const idx = typeof arg === "number" ? arg : state.player_state.inventory.passenger_go_bag.indexOf(arg);
+        const itemId = state.player_state.inventory.passenger_go_bag[idx];
+        if (!itemId || !DATA.ITEMS[itemId]?.usable_in_combat) {
+          return { ok: false, msg: "Item must be in Passenger Go-Bag and usable in combat." };
+        }
+        if (itemId === "flare") {
+          state.player_state.inventory.passenger_go_bag.splice(idx, 1);
+          target.hp = Math.max(0, target.hp - 18);
+          raid.player_guard = true;
+          raid.combat_log.unshift(`Fired Magnesium Flare at ${target.name} (-18 HP & stunned)!`);
+        } else if (itemId === "ammo_box") {
+          state.player_state.inventory.passenger_go_bag.splice(idx, 1);
+          target.hp = Math.max(0, target.hp - 24);
+          raid.combat_log.unshift(`Fired tight burst with Ammo Box (-24 HP to ${target.name})!`);
+        } else {
+          this.useItem(state, "passenger_go_bag", idx);
+          raid.combat_log.unshift(`Used Go-Bag ${DATA.ITEMS[itemId].name} mid-duel.`);
+        }
+      } else {
+        return { ok: false };
+      }
+
+      // Check if locked target dropped
+      if (target.hp <= 0) {
+        target.status = "downed";
+        raid.combat_log.unshift(`${target.name} dropped out of the pool!`);
+        this.advanceRaidRound(state);
+        return { ok: true };
+      }
+
+      // Enemy counter-turn
+      const rawEnemyDmg = Math.max(2, target.atk + Math.floor(Math.random() * 4) - (raid.player_guard ? 6 : 1));
+      const enemyDmg = raid.player_guard ? Math.max(1, Math.floor(rawEnemyDmg * 0.45)) : rawEnemyDmg;
+      raid.player_guard = false;
+      raid.player_hp = Math.max(0, raid.player_hp - enemyDmg);
+      this.addCh2Source(state, "shock", Math.round(enemyDmg * 0.7));
+
+      let newWound = null;
+      if (enemyDmg >= 11 && Math.random() < 0.35) {
+        newWound = this.addCh3Condition(state, "deep_laceration");
+      }
+      if (state.player_state.equipped_mask && enemyDmg >= 13 && Math.random() < 0.2) {
+        state.player_state.equipped_mask = false;
+        raid.unmasked = true;
+        raid.combat_log.unshift("Grapple tore your Road Mask loose! Identity exposed!");
+      }
+
+      raid.combat_log.unshift(
+        `${target.name} hits you for ${enemyDmg} dmg (Your HP: ${raid.player_hp}/${raid.player_max_hp})${newWound ? " + Deep Laceration!" : ""}.`
+      );
+
+      // Check player collapse / capture
+      if (raid.player_hp <= 0) {
+        return this.resolveRaidCapture(state, "knocked unconscious during duel");
+      }
+
+      // Auto-pause danger check on offensive raids
+      if (raid.is_offensive) {
+        const ch2Now = this.recomputeCh2(state);
+        const danger =
+          newWound ||
+          ch2Now >= CONFIG.CH2_THRESHOLDS.severe ||
+          ch1.current <= 15 ||
+          raid.player_hp <= raid.player_max_hp * 0.28;
+        if (danger) {
+          if (ch4Val >= 25 && ch2Now < CONFIG.CH2_THRESHOLDS.critical) {
+            raid.auto_pause_reason = newWound
+              ? `New injury (${newWound.name}) — Flee or Surrender now?`
+              : `Critical fatigue/stress (Ch2 ${ch2Now}, HP ${raid.player_hp}) — Flee or Surrender?`;
+          } else {
+            raid.combat_log.unshift("Low Fortitude / Extreme Shock caused you to miss the Auto-Pause window!");
+          }
+        }
+      }
+
+      return { ok: true };
+    },
+
+    autoResolveBackgroundSkirmishes(state) {
+      const raid = state.active_raid;
+      if (!raid) return;
+      const aliveAllies = raid.allies.filter((a) => a.status === "active");
+      const aliveEnemies = raid.enemies.filter((e) => e.status === "active");
+      const pairs = Math.min(aliveAllies.length, aliveEnemies.length);
+      for (let i = 0; i < pairs; i++) {
+        const ally = aliveAllies[i];
+        const enemy = aliveEnemies[i];
+        // Fast multi-exchange duel with persistent HP carry-over
+        for (let step = 0; step < 3 && ally.hp > 0 && enemy.hp > 0; step++) {
+          const aDmg = Math.max(4, ally.atk - enemy.def + Math.floor(Math.random() * 4));
+          enemy.hp = Math.max(0, enemy.hp - aDmg);
+          if (enemy.hp <= 0) {
+            enemy.status = "downed";
+            break;
+          }
+          const eDmg = Math.max(3, enemy.atk - ally.def + Math.floor(Math.random() * 4));
+          ally.hp = Math.max(0, ally.hp - eDmg);
+          if (ally.hp <= 0) {
+            ally.status = "downed";
+            break;
+          }
+        }
+        raid.combat_log.unshift(
+          `[Background 1v1] ${ally.name} (${ally.hp} HP) vs ${enemy.name} (${enemy.hp} HP) -> ${
+            enemy.status === "downed" ? "Enemy downed" : ally.status === "downed" ? "Ally down" : "Both carry wounds"
+          }.`
+        );
+      }
+    },
+
+    advanceRaidRound(state) {
+      const raid = state.active_raid;
+      if (!raid) return;
+
+      // Unchosen fighters auto-resolve 1v1 duels in background
+      this.autoResolveBackgroundSkirmishes(state);
+
+      const remainingEnemies = raid.enemies.filter((e) => e.status === "active");
+      if (remainingEnemies.length === 0) {
+        this.resolveRaidVictory(state);
+        return;
+      }
+
+      if (raid.current_round >= raid.manual_rounds_total) {
+        // Ratio-locked manual rounds completed: remaining battered defenders rout or yield
+        for (const rem of remainingEnemies) rem.status = "fled";
+        raid.combat_log.unshift("Remaining defenders broke ranks after the manual round limit!");
+        this.resolveRaidVictory(state);
+        return;
+      }
+
+      raid.current_round += 1;
+      raid.locked_enemy_id = null;
+      raid.combat_log.unshift(`Entering Round ${raid.current_round}/${raid.manual_rounds_total}. Pick next duel opponent.`);
+    },
+
+    resolveRaidVictory(state) {
+      const raid = state.active_raid;
+      raid.outcome = "victory";
+      raid.locked_enemy_id = null;
+
+      // Reputation check (Mask shields reputation if still equipped & uncaptured)
+      if (raid.betrayed) {
+        state.player_state.reputation[raid.faction] =
+          (state.player_state.reputation[raid.faction] || 0) + 10;
+      } else if (!state.player_state.equipped_mask || raid.unmasked) {
+        state.player_state.reputation[raid.faction] =
+          (state.player_state.reputation[raid.faction] || 0) - 12;
+      } else {
+        raid.combat_log.unshift("Road Mask concealed your face: zero faction reputation loss.");
+      }
+
+      // Loot distribution
+      const def = raid.stop_id === DATA.CHECKPOINT.id ? DATA.CHECKPOINT : DATA.STOP_ARCHETYPES[raid.stop_id];
+      const basePool = [...(def?.loot || ["scrap_metal", "ration_pack", "ammo_box"])];
+      const survivingAllies = raid.allies.filter((a) => a.status === "active").length;
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const awarded = [];
+
+      if (!raid.convoy_hired || raid.betrayed) {
+        // Solo victory keeps full roll (3 items)
+        for (let i = 0; i < 3 && basePool.length > 0; i++) {
+          const itemId = basePool[i % basePool.length];
+          awarded.push(itemId);
+        }
+      } else {
+        // Convoy raid: hiring payout + loot share scaling UP if allies fell!
+        state.currencies.kiln_marks += raid.convoy_payout_marks;
+        const shareRatio = 1 / (1 + survivingAllies); // 100% if 0 surviving allies, 50% if 1, 33% if 2
+        const itemCount = Math.max(1, Math.round(3 * shareRatio));
+        for (let i = 0; i < itemCount; i++) {
+          awarded.push(basePool[i % basePool.length]);
+        }
+        raid.combat_log.unshift(
+          `Convoy payout: +${raid.convoy_payout_marks} Marks. Surviving allies: ${survivingAllies}/${raid.convoy_initial_allies} -> your loot share: ${Math.round(shareRatio * 100)}% (${itemCount} items).`
+        );
+      }
+
+      for (const id of awarded) {
+        if (state.player_state.inventory.passenger_go_bag.length < veh.passenger_slots) {
+          state.player_state.inventory.passenger_go_bag.push(id);
+        } else if (state.player_state.inventory.vehicle_trunk.length < veh.trunk_slots) {
+          state.player_state.inventory.vehicle_trunk.push(id);
+        }
+      }
+
+      // Disband ephemeral convoy immediately
+      raid.allies = [];
+      raid.convoy_hired = false;
+      this.addCh4Delta(state, 8);
+      this.pushLog(
+        state,
+        `Raid victory at ${raid.stop_name}! Claimed: ${awarded.map((id) => DATA.ITEMS[id].name).join(", ")}. Ephemeral allies disbanded.`,
+        "good"
+      );
+      return { ok: true, awarded };
+    },
+
+    resolveRaidExit(state, exitType) {
+      const raid = state.active_raid;
+      if (!raid) return { ok: false };
+      if (exitType === "fled") {
+        const ch1 = state.player_state.channels.ch1_exertion;
+        if (ch1.current < 8) {
+          return this.resolveRaidCapture(state, "too exhausted to outrun pursuit");
+        }
+        this.spendCh1(state, 10);
+        raid.outcome = "fled";
+        raid.allies = [];
+        state.active_stop = null;
+        this.pushLog(state, `Fled from ${raid.stop_name} back onto the road.`, "warn");
+        return { ok: true };
+      }
+
+      // Surrendered
+      return this.resolveRaidCapture(state, "surrendered during raid");
+    },
+
+    resolveRaidCapture(state, reason) {
+      const raid = state.active_raid;
+      raid.outcome = "captured";
+      raid.allies = [];
+      // Capture unmasks player
+      state.player_state.equipped_mask = false;
+      state.player_state.reputation[raid.faction] =
+        (state.player_state.reputation[raid.faction] || 0) - 10;
+
+      const isCity = raid.faction === "checkpoint_union" || raid.faction === "frontier_folk";
+      state.pending_capture = {
+        type: isCity ? "city_jail" : "raider_nest",
+        location: raid.stop_name,
+        reason,
+        fine_marks: Math.min(state.currencies.kiln_marks, 18)
+      };
+      this.addCh4Delta(state, -12);
+      this.pushLog(
+        state,
+        `CAPTURED (${reason})! Hauled to ${isCity ? "City Jail" : "Raider Nest"}.`,
+        "danger"
+      );
+      return { ok: true, captured: state.pending_capture };
+    },
+
+    resolveCaptureOutcome(state, choice = "work_off") {
+      const cap = state.pending_capture;
+      if (!cap) return { ok: false };
+      if (cap.type === "city_jail") {
+        if (choice === "pay_fine" && state.currencies.kiln_marks >= 18) {
+          state.currencies.kiln_marks -= 18;
+          this.advanceTicks(state, 4, { sheltered: true });
+          this.pushLog(state, "Paid 18 Marks bail and walked out of City Jail.", "warn");
+        } else {
+          this.spendCh1(state, 24);
+          this.advanceTicks(state, 8, { sheltered: true });
+          state.currencies.kiln_marks = Math.max(0, state.currencies.kiln_marks - cap.fine_marks);
+          this.pushLog(state, "Worked off damages in City Jail labor gang (+8 ticks).", "warn");
+        }
+      } else {
+        // Raider Nest: lose trunk items or pay ransom & escape bruised
+        const lost = state.player_state.inventory.vehicle_trunk.splice(0, 2);
+        this.spendCh1(state, 18);
+        this.advanceTicks(state, 6);
+        this.pushLog(
+          state,
+          `Escaped the Raider Nest battered (lost ${lost.length} trunk items, +6 ticks).`,
+          "danger"
+        );
+      }
+      state.pending_capture = null;
+      state.active_raid = null;
+      state.active_stop = null;
+      return { ok: true };
+    },
+
+    // =========================================================================
+    // JSON EXPORT / IMPORT
+    // =========================================================================
+    exportSaveString(state) {
+      return JSON.stringify(state, null, 2);
+    },
+
+    importSaveString(jsonStr) {
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || !parsed.player_state || !parsed.vehicle_state || !parsed.world_state) {
+        throw new Error("Invalid Patchwork Mile save JSON schema.");
+      }
+      return parsed;
+    }
+  };
+
+  // =========================================================================
+  // 4. PHASED SVG ICONS, STOP VIGNETTES & CANVAS 2D PARALLAX RENDERER
+  // =========================================================================
+  const TIER_COLORS = {
+    clear: "#5fa87b",
+    strained: "#d9a441",
+    critical: "#d96b38",
+    breaking: "#c94040"
+  };
+
+  const RENDERER = {
+    scrollX: 0,
+    particles: [],
+    lastTime: 0,
+
+    getStatusDescriptors(state) {
+      const ch1 = state.player_state.channels.ch1_exertion;
+      const effMax = ENGINE.effectiveCh1Max(state);
+      const ch1Pct = ch1.current / Math.max(1, ch1.base_max);
+      const ch1Tier =
+        ch1Pct > 0.6 ? "clear" : ch1Pct > 0.35 ? "strained" : ch1Pct > 0.15 ? "critical" : "breaking";
+
+      const ch2 = state.player_state.channels.ch2_acute_stress;
+      const ch2Tier =
+        ch2.value < 25 ? "clear" : ch2.value < 50 ? "strained" : ch2.value < 75 ? "critical" : "breaking";
+
+      const ch3 = state.player_state.channels.ch3_bodily_toll;
+      const untreated = ch3.filter((t) => !t.treated).length;
+      const ch3Tier =
+        ch3.length === 0 ? "clear" : untreated === 0 ? "strained" : ch3.length <= 2 ? "critical" : "breaking";
+
+      const ch4 = state.player_state.channels.ch4_mental_fortitude;
+      const ch4Tier =
+        ch4.current >= 65 ? "clear" : ch4.current >= 40 ? "strained" : ch4.current >= 25 ? "critical" : "breaking";
+
+      const hyg = state.player_state.hygiene;
+      const hygTier = hyg >= 65 ? "clear" : hyg >= 40 ? "strained" : hyg >= 20 ? "critical" : "breaking";
+
+      const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
+      const intPct = state.vehicle_state.integrity / Math.max(1, veh.max_integrity);
+      const vehTier =
+        intPct > 0.65 ? "clear" : intPct > 0.35 ? "strained" : intPct > 0.15 ? "critical" : "breaking";
+
+      return [
+        {
+          id: "ch1",
+          label: "Ch1 Exertion",
+          tier: ch1Tier,
+          short: ch1.curve_mode === "damped" ? "DAMPED" : ch1Tier.toUpperCase(),
+          num: `${Math.round(ch1.current)}/${effMax} (ceil ${ch1.current_max}/${ch1.base_max})`,
+          lines: [
+            `Curve: ${ch1.curve_mode === "spring" ? "Spring (+10/tick)" : "Damped (+3/tick)"}`,
+            `Stim buffer: ${ch1.stim_buffer_ticks} ticks`,
+            `Ch3 ceiling penalty: -${ch1.current_max - effMax}`
+          ],
+          icon: (color, tier) => {
+            const fillH = Math.max(2, Math.round(14 * (ch1.current / Math.max(1, effMax))));
+            const crack = tier === "critical" || tier === "breaking"
+              ? `<path d="M9 12 L13 15 L10 18" stroke="#121417" stroke-width="1.5" fill="none"/>` : "";
+            return `<svg viewBox="0 0 24 24">
+              <rect x="6" y="4" width="12" height="16" rx="2" fill="none" stroke="${color}" stroke-width="1.8"/>
+              <rect x="8" y="${18 - fillH}" width="8" height="${fillH}" fill="${color}" opacity="0.85"/>
+              <path d="M12 2 L10 7 H14 L12 12" stroke="#ece7dc" stroke-width="1.4" fill="none"/>
+              ${crack}
+            </svg>`;
+          }
+        },
+        {
+          id: "ch2",
+          label: "Ch2 Stress",
+          tier: ch2Tier,
+          short: ch2Tier.toUpperCase(),
+          num: `${ch2.value}/100`,
+          lines: [
+            `Pain: ${ch2.sources.pain} · Temp: ${Math.round(ch2.sources.temperature)}`,
+            `Bladder: ${Math.round(ch2.sources.bladder)} · Shock: ${Math.round(ch2.sources.shock)}`,
+            `Suppression: -${ch2.suppression_ticks > 0 ? ch2.suppression : 0} (${ch2.suppression_ticks}t)`
+          ],
+          icon: (color, tier) => {
+            const angle = -70 + (ch2.value / 100) * 140;
+            const pulse = tier === "breaking" ? `<circle cx="12" cy="14" r="9" stroke="${color}" stroke-width="1.2" opacity="0.5" fill="none"/>` : "";
+            return `<svg viewBox="0 0 24 24">
+              ${pulse}
+              <path d="M4 15 A8 8 0 0 1 20 15" fill="none" stroke="${color}" stroke-width="2"/>
+              <line x1="12" y1="15" x2="12" y2="8" stroke="#ece7dc" stroke-width="2" transform="rotate(${angle} 12 15)"/>
+              <circle cx="12" cy="15" r="2" fill="${color}"/>
+            </svg>`;
+          }
+        },
+        {
+          id: "ch3",
+          label: "Ch3 Toll",
+          tier: ch3Tier,
+          short: ch3.length === 0 ? "CLEAN" : `${ch3.length} TOKEN${ch3.length > 1 ? "S" : ""}`,
+          num: `${ch3.length} active (${untreated} untreated)`,
+          lines: ch3.length
+            ? ch3.map((c) => `${c.name}: ${Math.ceil(c.ticks_remaining)}t (${c.treated ? "treated" : "UNTREATED"})`)
+            : ["No active injuries or infections."],
+          icon: (color) => {
+            const mark = ch3.length === 0
+              ? `<path d="M8 12 L11 15 L16 9" stroke="${color}" stroke-width="2" fill="none"/>`
+              : `<path d="M9 9 L15 15 M15 9 L9 15" stroke="${color}" stroke-width="2.2"/>`;
+            return `<svg viewBox="0 0 24 24">
+              <polygon points="12,3 20,8 20,16 12,21 4,16 4,8" fill="none" stroke="${color}" stroke-width="1.8"/>
+              ${mark}
+            </svg>`;
+          }
+        },
+        {
+          id: "ch4",
+          label: "Ch4 Morale",
+          tier: ch4Tier,
+          short: ch4Tier.toUpperCase(),
+          num: `${ch4.current}/${ch4.max}`,
+          lines: [
+            ch4.current >= 70 ? "High Grit: buffers 35% of Ch2 pain penalties" :
+            ch4.current < 25 ? "FRAYED: auto-pause may fail in combat!" :
+            ch4.current < 35 ? "Low Morale: -15% barter leverage" : "Steady trail resolve"
+          ],
+          icon: (color, tier) => {
+            const crack = tier === "breaking" || tier === "critical"
+              ? `<path d="M12 4 L10 11 L14 14 L11 20" stroke="#121417" stroke-width="1.6" fill="none"/>` : "";
+            return `<svg viewBox="0 0 24 24">
+              <path d="M12 3 C17 6 19 11 16 18 C14 20 10 20 8 18 C5 11 7 6 12 3 Z" fill="${color}" opacity="0.25" stroke="${color}" stroke-width="1.8"/>
+              <circle cx="12" cy="11" r="2.3" fill="${color}"/>
+              ${crack}
+            </svg>`;
+          }
+        },
+        {
+          id: "hyg",
+          label: "Hygiene",
+          tier: hygTier,
+          short: hygTier.toUpperCase(),
+          num: `${Math.round(hyg)}/100`,
+          lines: [
+            `Ambient grime drain active on road`,
+            hyg < 30 ? "Filthy: draining -2 Ch4/tick & -10% barter" : "Acceptable skin & garment state"
+          ],
+          icon: (color) => `<svg viewBox="0 0 24 24">
+            <path d="M12 3 C12 3 18 10 18 14.5 A6 6 0 0 1 6 14.5 C6 10 12 3 12 3 Z" fill="${color}" opacity="${(hyg / 100) * 0.75 + 0.15}" stroke="${color}" stroke-width="1.8"/>
+          </svg>`
+        },
+        {
+          id: "veh",
+          label: "Rig Hull",
+          tier: vehTier,
+          short: veh.max_fuel > 0 ? `${state.vehicle_state.fuel}F` : "PEDAL",
+          num: `${state.vehicle_state.integrity}/${veh.max_integrity} Int · ${state.vehicle_state.fuel}/${veh.max_fuel} Fuel`,
+          lines: [
+            `Chassis: ${veh.name}`,
+            `Weather shield: ${Math.round(veh.weather_protection * 100)}%`,
+            state.vehicle_state.integrity <= 20 && veh.id !== "rusty_tricycle"
+              ? "CRIPPLED: repair or pry trunk before moving!"
+              : "Roadworthy"
+          ],
+          icon: (color, tier) => {
+            const smoke = tier === "breaking" || tier === "critical"
+              ? `<circle cx="18" cy="6" r="2" fill="${color}" opacity="0.7"/>` : "";
+            return `<svg viewBox="0 0 24 24">
+              <rect x="4" y="9" width="16" height="7" rx="2" fill="none" stroke="${color}" stroke-width="1.8"/>
+              <circle cx="8" cy="17" r="2.2" fill="${color}"/>
+              <circle cx="16" cy="17" r="2.2" fill="${color}"/>
+              ${smoke}
+            </svg>`;
+          }
+        }
+      ];
+    },
+
+    renderStatusStrip(state) {
+      const strip = document.getElementById("status-strip");
+      if (!strip) return;
+      const items = this.getStatusDescriptors(state);
+      strip.innerHTML = "";
+      for (const item of items) {
+        const color = TIER_COLORS[item.tier];
+        const card = document.createElement("div");
+        card.className = "phased-icon-card";
+        card.innerHTML = `
+          ${item.icon(color, item.tier)}
+          <div class="phased-meta">
+            <span class="phased-label">${item.label}</span>
+            <span class="phased-tier" style="color:${color}">${item.short}</span>
+          </div>
+        `;
+        card.addEventListener("mouseenter", (ev) => this.showTooltip(ev.currentTarget, item, color));
+        card.addEventListener("mouseleave", () => this.hideTooltip());
+        strip.appendChild(card);
+      }
+    },
+
+    showTooltip(anchorEl, item, color) {
+      const portal = document.getElementById("tooltip-portal");
+      if (!portal) return;
+      portal.innerHTML = `
+        <div class="tt-head">
+          <span style="color:${color}">${item.label}</span>
+          <span class="tt-num">${item.num}</span>
+        </div>
+        ${item.lines.map((l) => `<div class="tt-line">${l}</div>`).join("")}
+      `;
+      portal.style.display = "block";
+      const rect = anchorEl.getBoundingClientRect();
+      const pw = portal.offsetWidth || 280;
+      const ph = portal.offsetHeight || 110;
+      const left = clamp(rect.left, 8, window.innerWidth - pw - 8);
+      const top = rect.bottom + 8 + ph > window.innerHeight
+        ? Math.max(8, rect.top - ph - 8)
+        : rect.bottom + 8;
+      portal.style.left = `${left}px`;
+      portal.style.top = `${top}px`;
+    },
+
+    hideTooltip() {
+      const portal = document.getElementById("tooltip-portal");
+      if (portal) portal.style.display = "none";
+    },
+
+    renderVignette(state) {
+      const stage = document.getElementById("vignette-stage");
+      if (!stage) return;
+      if (!state.active_stop) {
+        stage.classList.remove("active");
+        stage.innerHTML = "";
+        return;
+      }
+
+      stage.classList.add("active");
+      const stop = state.active_stop;
+      const def = stop.kind === "checkpoint" ? DATA.CHECKPOINT : DATA.STOP_ARCHETYPES[stop.stop_id];
+      const z = DATA.ZONES[state.world_state.current_zone];
+      const hour = state.world_state.time_ticks % 24;
+      const isNight = hour < 6 || hour >= 19;
+      const skyTop = isNight ? z.palette.skyNightTop : z.palette.skyDayTop;
+      const skyBot = isNight ? z.palette.skyNightBot : z.palette.skyDayBot;
+      const vType = def?.vignette || "camp";
+
+      let art = "";
+      if (vType === "checkpoint") {
+        art = `
+          <rect x="0" y="95" width="800" height="165" fill="#2c3036"/>
+          <rect x="90" y="45" width="620" height="175" fill="#3a4048" stroke="#535c68" stroke-width="3"/>
+          <rect x="330" y="105" width="140" height="115" fill="#181b20" stroke="#c79d4b" stroke-width="3"/>
+          <line x1="330" y1="145" x2="470" y2="145" stroke="#c79d4b" stroke-width="4"/>
+          <rect x="130" y="72" width="65" height="40" fill="#e0b25a" opacity="0.65"/>
+          <rect x="605" y="72" width="65" height="40" fill="#e0b25a" opacity="0.65"/>
+          <text x="400" y="82" text-anchor="middle" fill="#ece7dc" font-size="16" font-weight="bold" letter-spacing="3">KILNWALL GATE</text>
+        `;
+      } else if (vType === "landmark_ostrov") {
+        art = `
+          <polygon points="80,210 220,75 560,75 690,210" fill="#2a3a47" stroke="#62849b" stroke-width="3"/>
+          <rect x="350" y="35" width="65" height="65" fill="#3d5466" stroke="#85abc2" stroke-width="2"/>
+          <rect x="260" y="120" width="90" height="42" fill="#d9a441" opacity="0.45"/>
+          <path d="M0 215 Q200 198 400 215 T800 210 L800 260 L0 260 Z" fill="#5e7c8c"/>
+        `;
+      } else if (vType === "landmark_conservatory") {
+        art = `
+          <path d="M160 210 A240 165 0 0 1 640 210 Z" fill="#27463c" stroke="#79a88e" stroke-width="3"/>
+          <line x1="400" y1="45" x2="400" y2="210" stroke="#79a88e" stroke-width="2"/>
+          <line x1="250" y1="90" x2="550" y2="90" stroke="#79a88e" stroke-width="2"/>
+          <circle cx="310" cy="165" r="24" fill="#a2c979" opacity="0.45"/>
+          <circle cx="490" cy="155" r="30" fill="#89b86c" opacity="0.45"/>
+        `;
+      } else if (vType === "landmark_colosseum") {
+        art = `
+          <path d="M110 215 L140 85 L660 110 L690 215 Z" fill="#5c3e2e" stroke="#a67c5b" stroke-width="3"/>
+          <rect x="200" y="130" width="55" height="65" rx="22" fill="#211612"/>
+          <rect x="295" y="132" width="55" height="63" rx="22" fill="#211612"/>
+          <rect x="390" y="134" width="55" height="61" rx="22" fill="#211612"/>
+          <rect x="485" y="136" width="55" height="59" rx="22" fill="#211612"/>
+        `;
+      } else if (vType === "geothermal" || vType === "garage") {
+        art = `
+          <rect x="140" y="105" width="380" height="110" fill="#2d333b" stroke="#596370" stroke-width="2"/>
+          <polygon points="120,105 330,68 540,105" fill="#464d57"/>
+          <rect x="550" y="50" width="24" height="165" fill="#515862"/>
+          <circle cx="562" cy="36" r="18" fill="#d8e0e6" opacity="0.35"/>
+          <rect x="200" y="135" width="90" height="80" fill="#1b1f24" stroke="#d9a441" stroke-width="2"/>
+        `;
+      } else if (vType === "saloon" || vType === "lodge" || vType === "ranch") {
+        art = `
+          <rect x="150" y="88" width="460" height="128" fill="#423127" stroke="#755946" stroke-width="2"/>
+          <rect x="130" y="72" width="500" height="24" fill="#5a4232"/>
+          <rect x="220" y="132" width="75" height="45" fill="#eab863" opacity="0.72"/>
+          <rect x="480" y="132" width="75" height="45" fill="#eab863" opacity="0.72"/>
+          <rect x="355" y="132" width="60" height="84" fill="#211712"/>
+        `;
+      } else if (vType === "canopy" || vType === "greenhouse") {
+        art = `
+          <line x1="180" y1="220" x2="180" y2="95" stroke="#4f4030" stroke-width="10"/>
+          <line x1="600" y1="220" x2="600" y2="95" stroke="#4f4030" stroke-width="10"/>
+          <rect x="150" y="92" width="480" height="70" fill="#32463a" stroke="#6f9679" stroke-width="2"/>
+          <ellipse cx="140" cy="185" rx="60" ry="22" fill="#4a6e54" opacity="0.7"/>
+          <ellipse cx="640" cy="175" rx="75" ry="26" fill="#4a6e54" opacity="0.7"/>
+        `;
+      } else {
+        // Convoy / Camp / Wreck
+        art = `
+          <rect x="145" y="128" width="220" height="72" rx="8" fill="#3a3f46" stroke="#68727d" stroke-width="2"/>
+          <circle cx="190" cy="202" r="20" fill="#17191d" stroke="#5d646e" stroke-width="4"/>
+          <circle cx="320" cy="202" r="20" fill="#17191d" stroke="#5d646e" stroke-width="4"/>
+          <polygon points="460,205 535,120 620,205" fill="#584736" stroke="#8c7258" stroke-width="2"/>
+          <circle cx="420" cy="198" r="14" fill="#d96b38" opacity="0.75"/>
+        `;
+      }
+
+      stage.innerHTML = `
+        <svg viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="vigSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${skyTop}"/>
+              <stop offset="100%" stop-color="${skyBot}"/>
+            </linearGradient>
+          </defs>
+          <rect width="800" height="260" fill="url(#vigSky)"/>
+          <rect x="0" y="205" width="800" height="55" fill="${z.palette.road}"/>
+          ${art}
+        </svg>
+      `;
+    },
+
+    initParticles() {
+      this.particles = Array.from({ length: 42 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        s: 1 + Math.random() * 2.2,
+        vx: -0.25 - Math.random() * 0.4,
+        vy: 0.1 + Math.random() * 0.35
+      }));
+    },
+
+    drawCruiseFrame(ts, state) {
+      const canvas = document.getElementById("cruise-canvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(300, Math.floor(rect.width));
+      const h = Math.max(160, Math.floor(rect.height));
+      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const dt = Math.min(0.05, (ts - (this.lastTime || ts)) / 1000);
+      this.lastTime = ts;
+
+      const z = DATA.ZONES[state.world_state.current_zone];
+      const pal = z.palette;
+      const moving = !state.active_stop && !state.active_raid;
+      const speed = moving ? (state.vehicle_state.chassis_id === "rusty_tricycle" ? 55 : 130) : 0;
+      this.scrollX = (this.scrollX + speed * dt) % 1200;
+
+      // Sky
+      const hour = state.world_state.time_ticks % 24;
+      const isNight = hour < 6 || hour >= 19;
+      const grad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+      grad.addColorStop(0, isNight ? pal.skyNightTop : pal.skyDayTop);
+      grad.addColorStop(1, isNight ? pal.skyNightBot : pal.skyDayBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Sun / Moon disc
+      ctx.fillStyle = isNight ? "rgba(224,232,240,0.45)" : "rgba(246,214,154,0.55)";
+      ctx.beginPath();
+      ctx.arc(w * 0.82, h * 0.22, 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Distant parallax ridges
+      ctx.fillStyle = pal.horizon;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.68);
+      for (let x = 0; x <= w + 60; x += 60) {
+        const worldX = x + this.scrollX * 0.18;
+        const ridgeY = h * 0.56 + Math.sin(worldX * 0.011) * 18 + Math.cos(worldX * 0.025) * 9;
+        ctx.lineTo(x, ridgeY);
+      }
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Emerging Landmark silhouette on horizon when <= 3 areas away
+      const lm = state.world_state.active_landmark_target;
+      if (lm && lm.areas_remaining <= 3) {
+        const lmX = w * 0.72 - (3 - lm.areas_remaining) * 28;
+        ctx.fillStyle = "rgba(78, 143, 166, 0.55)";
+        ctx.fillRect(lmX, h * 0.42, 46, h * 0.26);
+        ctx.fillRect(lmX + 12, h * 0.34, 22, h * 0.08);
+      }
+
+      // Midground biome props
+      ctx.fillStyle = pal.mid;
+      for (let i = 0; i < 8; i++) {
+        const px = ((i * 150 - this.scrollX * 0.45) % (w + 160) + (w + 160)) % (w + 160) - 80;
+        const py = h * 0.68;
+        if (z.id === "frosted_over") {
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px + 14, py - 44);
+          ctx.lineTo(px + 28, py);
+          ctx.fill();
+        } else if (z.id === "fungal_overgrowth") {
+          ctx.fillRect(px + 10, py - 32, 7, 32);
+          ctx.beginPath();
+          ctx.ellipse(px + 14, py - 32, 22, 9, 0, Math.PI, 0);
+          ctx.fill();
+        } else {
+          ctx.fillRect(px + 9, py - 34, 7, 34);
+          ctx.fillRect(px + 2, py - 24, 9, 5);
+          ctx.fillRect(px + 16, py - 28, 9, 5);
+        }
+      }
+
+      // Roadbed
+      const roadY = h * 0.69;
+      ctx.fillStyle = pal.road;
+      ctx.fillRect(0, roadY, w, h - roadY);
+      ctx.fillStyle = pal.stripe;
+      for (let i = 0; i < 12; i++) {
+        const dx = ((i * 110 - this.scrollX) % (w + 110) + (w + 110)) % (w + 110) - 55;
+        ctx.fillRect(dx, roadY + (h - roadY) * 0.42, 46, 4);
+      }
+
+      // Player Vehicle Silhouette
+      const bob = moving ? Math.sin(ts * 0.015) * 1.6 : 0;
+      const vx = w * 0.24;
+      const vy = roadY + 10 + bob;
+      this.drawVehicle(ctx, state.vehicle_state.chassis_id, vx, vy, isNight);
+
+      // Weather particles
+      ctx.fillStyle = pal.particle;
+      for (const p of this.particles) {
+        p.x = (p.x + (p.vx * (moving ? 1.5 : 0.7)) * dt + 1) % 1;
+        p.y = (p.y + p.vy * dt + 1) % 1;
+        ctx.fillRect(p.x * w, p.y * h, p.s, p.s);
+      }
+    },
+
+    drawVehicle(ctx, chassisId, x, y, isNight) {
+      ctx.save();
+      if (chassisId === "rusty_tricycle") {
+        ctx.strokeStyle = "#a67553";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x - 16, y, 10, 0, Math.PI * 2);
+        ctx.arc(x + 18, y + 1, 9, 0, Math.PI * 2);
+        ctx.moveTo(x - 16, y);
+        ctx.lineTo(x + 2, y - 14);
+        ctx.lineTo(x + 18, y + 1);
+        ctx.stroke();
+        // Exposed rider
+        ctx.fillStyle = "#c9bca8";
+        ctx.fillRect(x - 4, y - 28, 9, 14);
+        ctx.beginPath();
+        ctx.arc(x + 1, y - 33, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (chassisId === "delivery_moped") {
+        ctx.fillStyle = "#3f6573";
+        ctx.fillRect(x - 24, y - 22, 42, 16);
+        ctx.fillStyle = "#5f707a";
+        ctx.fillRect(x - 26, y - 34, 22, 12); // cargo box
+        ctx.strokeStyle = "#c79d4b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y - 22);
+        ctx.lineTo(x + 8, y - 40);
+        ctx.lineTo(x + 24, y - 32); // canopy frame
+        ctx.stroke();
+        ctx.fillStyle = "#121417";
+        ctx.beginPath();
+        ctx.arc(x - 16, y + 2, 9, 0, Math.PI * 2);
+        ctx.arc(x + 18, y + 2, 9, 0, Math.PI * 2);
+        ctx.fill();
+        if (isNight) {
+          ctx.fillStyle = "rgba(244, 214, 130, 0.24)";
+          ctx.beginPath();
+          ctx.moveTo(x + 22, y - 16);
+          ctx.lineTo(x + 150, y - 35);
+          ctx.lineTo(x + 150, y + 12);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else {
+        // Live-In RV
+        ctx.fillStyle = "#6c7673";
+        ctx.fillRect(x - 52, y - 44, 102, 38);
+        ctx.fillStyle = "#485258";
+        ctx.fillRect(x + 26, y - 34, 28, 28);
+        ctx.fillStyle = "#eab863";
+        ctx.fillRect(x - 36, y - 34, 22, 14); // warm lit cabin window
+        ctx.fillRect(x - 4, y - 34, 18, 14);
+        ctx.fillStyle = "#121417";
+        ctx.beginPath();
+        ctx.arc(x - 32, y + 2, 11, 0, Math.PI * 2);
+        ctx.arc(x + 32, y + 2, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  };
+
+  // =========================================================================
+  // 5. INTERACTIVE UI CONTROLLER
+  // =========================================================================
+  let STATE = ENGINE.createInitialState();
+  let ACTIVE_TAB = "barter";
+  let BARTER_OFFER = []; // [{ container, index }]
+  let BARTER_ASK = [];   // [itemId]
+  let BARTER_LABOR = 0;
+
+  function setState(newState) {
+    STATE = newState;
+    BARTER_OFFER = [];
+    BARTER_ASK = [];
+    BARTER_LABOR = 0;
+    renderAll();
+  }
+
+  function renderAll() {
+    const ws = STATE.world_state;
+    const z = DATA.ZONES[ws.current_zone];
+    const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
+    const day = Math.floor(ws.time_ticks / 24) + 1;
+    const hour = String(ws.time_ticks % 24).padStart(2, "0");
+
+    document.getElementById("hud-clock").textContent = `Tick ${ws.time_ticks} · Day ${day} · ${hour}:00`;
+    document.getElementById("hud-zone").textContent = `${z.shortName} · Area ${ws.zone_area_index}/${ws.zone_length}`;
+    document.getElementById("hud-currencies").textContent =
+      `Marks: ${STATE.currencies.kiln_marks} · Scrip: ${STATE.currencies.union_scrip}`;
+
+    const maskBtn = document.getElementById("btn-toggle-mask");
+    maskBtn.textContent = `Mask: ${STATE.player_state.equipped_mask ? "ON" : "OFF"}`;
+    maskBtn.className = `btn-sm ${STATE.player_state.equipped_mask ? "btn-mask" : ""}`;
+
+    document.getElementById("viewport-badge").textContent = STATE.active_stop
+      ? `STOP · ${STATE.active_stop.name}`
+      : `CRUISE · ${veh.name}`;
+    document.getElementById("viewport-weather").textContent = `Weather: ${ws.weather}`;
+    document.getElementById("rig-tier-badge").textContent = veh.name;
+
+    RENDERER.renderStatusStrip(STATE);
+    RENDERER.renderVignette(STATE);
+    renderContextPanel();
+    renderRigAndLog();
+    renderQuickCareAndRep();
+    renderModalsIfOpen();
+  }
+
+  function renderContextPanel() {
+    const titleEl = document.getElementById("context-panel-title");
+    const subEl = document.getElementById("context-panel-sub");
+    const bodyEl = document.getElementById("context-panel-body");
+
+    if (!STATE.active_stop) {
+      const z = DATA.ZONES[STATE.world_state.current_zone];
+      const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
+      const lm = STATE.world_state.active_landmark_target;
+      const crippled = STATE.vehicle_state.integrity <= 20 && veh.id !== "rusty_tricycle";
+      const lowFuel = veh.fuel_per_area > 0 && STATE.vehicle_state.fuel < veh.fuel_per_area;
+
+      titleEl.textContent = `Roadside Detection — ${z.name}`;
+      subEl.textContent = `${STATE.current_area.pois.length} POIs spotted`;
+
+      let html = `<div class="travel-controls">`;
+      if (crippled) {
+        html += `<button class="btn-danger" id="btn-crippled-cargo">Hull Crippled (&lt;=20 Int) — Open Cargo / Pry Trunk</button>`;
+      } else if (lowFuel) {
+        html += `<button class="btn-brass" id="btn-push-forward">Out of Fuel: Emergency Push (+14 Exertion, +${CONFIG.TICKS_PER_AREA_TRAVEL} ticks)</button>`;
+        html += `<button class="btn-danger btn-sm" id="btn-abandon-trike">Abandon Rig to Tricycle</button>`;
+      } else {
+        html += `<button class="btn-primary" id="btn-drive-forward">Drive Past Forward (+${CONFIG.TICKS_PER_AREA_TRAVEL} ticks · -${veh.fuel_per_area} Fuel)</button>`;
+      }
+
+      if (lm && lm.zone === STATE.world_state.current_zone && lm.areas_remaining > 0 && !crippled && !lowFuel) {
+        html += `<button class="btn-primary" id="btn-head-landmark">Head toward ${lm.name} — ${lm.areas_remaining} areas away</button>`;
+      }
+      html += `</div>`;
+
+      html += `<div class="poi-grid">`;
+      for (const poi of STATE.current_area.pois) {
+        const cls = poi.kind === "landmark" ? "landmark-card" : poi.kind === "checkpoint" ? "checkpoint-card" : "";
+        html += `
+          <div class="poi-card ${cls}">
+            <div>
+              <div class="poi-title">
+                <span>${poi.name}</span>
+                <span class="poi-tag">${poi.kind}</span>
+              </div>
+              <div class="poi-desc">${poi.desc}</div>
+            </div>
+            <button data-enter-poi="${poi.uid}" class="${poi.kind === "checkpoint" ? "btn-brass" : ""}">Pull Up &amp; Stop</button>
+          </div>
+        `;
+      }
+      html += `</div>`;
+      bodyEl.innerHTML = html;
+
+      document.getElementById("btn-drive-forward")?.addEventListener("click", () => {
+        ENGINE.travelForward(STATE);
+        renderAll();
+      });
+      document.getElementById("btn-push-forward")?.addEventListener("click", () => {
+        ENGINE.travelForward(STATE, { emergencyPush: true });
+        renderAll();
+      });
+      document.getElementById("btn-abandon-trike")?.addEventListener("click", () => {
+        ENGINE.abandonCrippledVehicle(STATE);
+        renderAll();
+      });
+      document.getElementById("btn-crippled-cargo")?.addEventListener("click", () => openCargoModal());
+      document.getElementById("btn-head-landmark")?.addEventListener("click", () => {
+        ENGINE.travelForward(STATE, { towardLandmark: true });
+        renderAll();
+      });
+      bodyEl.querySelectorAll("[data-enter-poi]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          BARTER_OFFER = [];
+          BARTER_ASK = [];
+          BARTER_LABOR = 0;
+          ENGINE.enterStop(STATE, btn.dataset.enterPoi);
+          ACTIVE_TAB = STATE.active_stop?.kind === "checkpoint" ? "checkpoint" : "barter";
+          renderAll();
+        })
+      );
+      return;
+    }
+
+    // Stop View
+    const stop = STATE.active_stop;
+    const isCp = stop.kind === "checkpoint";
+    const def = isCp ? DATA.CHECKPOINT : DATA.STOP_ARCHETYPES[stop.stop_id];
+    titleEl.textContent = stop.name;
+    subEl.textContent = isCp ? "Kilnwall Union Gate" : `${def.npc} · ${DATA.FACTIONS[stop.faction]?.name}`;
+
+    let html = `<div class="tab-bar">`;
+    if (isCp) {
+      html += `<button class="tab-btn ${ACTIVE_TAB === "checkpoint" ? "active" : ""}" data-tab="checkpoint">Gate &amp; City Facilities</button>`;
+    } else {
+      html += `<button class="tab-btn ${ACTIVE_TAB === "barter" ? "active" : ""}" data-tab="barter">Barter</button>`;
+    }
+    html += `
+      <button class="tab-btn ${ACTIVE_TAB === "services" ? "active" : ""}" data-tab="services">Services &amp; Rest</button>
+      <button class="tab-btn ${ACTIVE_TAB === "loot" ? "active" : ""}" data-tab="loot">Loot &amp; Clues</button>
+      <button class="tab-btn ${ACTIVE_TAB === "raid" ? "active" : ""}" data-tab="raid">Raid</button>
+      <button class="btn-sm" id="btn-leave-stop" style="margin-left:auto;">Back onto Road</button>
+    </div>`;
+
+    if (ACTIVE_TAB === "checkpoint" && isCp) {
+      html += renderCheckpointTab(stop);
+    } else if (ACTIVE_TAB === "barter" && !isCp) {
+      html += renderBarterTab(stop);
+    } else if (ACTIVE_TAB === "services") {
+      html += renderServicesTab(stop, def, isCp);
+    } else if (ACTIVE_TAB === "loot") {
+      html += renderLootTab(stop, def, isCp);
+    } else if (ACTIVE_TAB === "raid") {
+      html += renderRaidLaunchTab(stop, def);
+    }
+
+    bodyEl.innerHTML = html;
+
+    bodyEl.querySelectorAll("[data-tab]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ACTIVE_TAB = b.dataset.tab;
+        renderContextPanel();
+      })
+    );
+    document.getElementById("btn-leave-stop")?.addEventListener("click", () => {
+      ENGINE.leaveStop(STATE);
+      renderAll();
+    });
+    wireActiveTabEvents(bodyEl, stop);
+  }
+
+  function renderCheckpointTab(stop) {
+    if (!stop.entered_gate) {
+      const rep = STATE.player_state.reputation.checkpoint_union || 0;
+      const hasPermit = ENGINE.hasItemAnywhere(STATE, "transit_permit");
+      return `
+        <p class="poi-desc" style="margin-bottom:10px;">
+          Kilnwall Gate bars the border between macro-zones. Pass entry control to reach the inner city-state:
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn-brass" data-cp-enter="marks" ${STATE.currencies.kiln_marks < DATA.CHECKPOINT.toll_marks ? "disabled" : ""}>
+            Pay Tariff (${DATA.CHECKPOINT.toll_marks} Marks)
+          </button>
+          <button class="btn-primary" data-cp-enter="reputation" ${rep < DATA.CHECKPOINT.rep_threshold ? "disabled" : ""}>
+            Union Reputation (${rep}/${DATA.CHECKPOINT.rep_threshold})
+          </button>
+          <button class="btn-primary" data-cp-enter="permit" ${!hasPermit ? "disabled" : ""}>
+            Present Transit Permit
+          </button>
+          <button data-cp-enter="labor">
+            Gate Labor Shift (-28 Ch1 Exertion, +2 Ticks)
+          </button>
+        </div>
+      `;
+    }
+
+    const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
+    const tradeIn = Math.round(veh.price * 0.5);
+    return `
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <button class="btn-primary" data-cp-cross="1">Cross Gate into Next Zone &rarr;</button>
+        <button class="btn-brass" data-cp-act="exchange_scrip">Mint 12 Scrip (10 Marks)</button>
+        <button data-cp-act="clinic_heal">Civic Clinic: Clear All Ch3 (22 Marks)</button>
+        <button data-cp-act="inn_sleep">Walled Inn Rest: Full Ceiling (14 Marks)</button>
+      </div>
+      <div class="barter-grid">
+        <div class="barter-col">
+          <h4>Chassis Dealership &amp; RV Mounts</h4>
+          ${Object.values(DATA.VEHICLES)
+            .filter((v) => v.id !== veh.id && v.price > 0)
+            .map((v) => {
+              const net = Math.max(0, v.price - tradeIn);
+              return `<div class="item-row">
+                <span>${v.name} (${v.is_live_in_shelter ? "Live-In Shelter" : "Open"})</span>
+                <button class="btn-sm btn-brass" data-cp-buy-veh="${v.id}">${net} Marks</button>
+              </div>`;
+            }).join("")}
+          ${STATE.vehicle_state.is_live_in_shelter
+            ? Object.values(DATA.MOUNTS).map((m) => {
+                const owned = STATE.vehicle_state.mounts.includes(m.id);
+                return `<div class="item-row">
+                  <span>${m.name}</span>
+                  <button class="btn-sm" data-cp-buy-mount="${m.id}" ${owned ? "disabled" : ""}>${owned ? "Installed" : `${m.price}M`}</button>
+                </div>`;
+              }).join("")
+            : `<div class="poi-desc" style="margin-top:6px;">Purchase the Live-In RV to unlock Solar, Water Tank &amp; Toilet mounts.</div>`}
+        </div>
+        <div class="barter-col">
+          <h4>Union Supply &amp; Cargo Sale</h4>
+          ${["jerrycan", "spare_parts", "antiseptic", "stim_ampoule", "tarp_tent", "cloth_mask"]
+            .map((id) => `<div class="item-row">
+              <span>${DATA.ITEMS[id].name}</span>
+              <button class="btn-sm" data-cp-buy-item="${id}">${Math.round(DATA.ITEMS[id].base_value * 1.15)}M</button>
+            </div>`).join("")}
+          <h4 style="margin-top:8px;">Sell Your Cargo</h4>
+          ${["passenger_go_bag", "vehicle_trunk"].flatMap((cKey) =>
+            STATE.player_state.inventory[cKey].map((id, idx) => `<div class="item-row">
+              <span>${DATA.ITEMS[id].name} (${cKey === "passenger_go_bag" ? "Bag" : "Trunk"})</span>
+              <button class="btn-sm btn-brass" data-cp-sell="${cKey}:${idx}">+${Math.max(4, Math.round(DATA.ITEMS[id].base_value * 0.9))}M</button>
+            </div>`)
+          ).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderBarterTab(stop) {
+    const z = DATA.ZONES[STATE.world_state.current_zone];
+    let offerSum = BARTER_LABOR > 0 ? Math.round(BARTER_LABOR * 0.75) : 0;
+    for (const e of BARTER_OFFER) {
+      const id = STATE.player_state.inventory[e.container]?.[e.index];
+      if (id) offerSum += ENGINE.computeBarterValue(STATE, id, stop, true);
+    }
+    let askSum = 0;
+    for (const id of BARTER_ASK) askSum += ENGINE.computeBarterValue(STATE, id, stop, false);
+
+    return `
+      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <span class="poi-desc">No coins outside Checkpoints. Local bias: <strong>${z.shortName}</strong>.</span>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button class="btn-sm ${BARTER_LABOR > 0 ? "btn-primary" : ""}" id="btn-toggle-labor">
+            ${BARTER_LABOR > 0 ? "Labor Credit: +15 val (-20 Ch1)" : "+ Add Labor Credit (-20 Ch1)"}
+          </button>
+          <button class="btn-primary btn-sm" id="btn-exec-barter" ${offerSum < askSum || (BARTER_ASK.length === 0 && BARTER_OFFER.length === 0) ? "disabled" : ""}>
+            Trade (${offerSum} vs ${askSum})
+          </button>
+        </div>
+      </div>
+      <div class="barter-grid">
+        <div class="barter-col">
+          <h4>Your Cargo <span>Offer: ${offerSum}</span></h4>
+          ${["passenger_go_bag", "vehicle_trunk"].flatMap((cKey) =>
+            STATE.player_state.inventory[cKey].map((id, idx) => {
+              const sel = BARTER_OFFER.some((o) => o.container === cKey && o.index === idx);
+              const val = ENGINE.computeBarterValue(STATE, id, stop, true);
+              return `<div class="item-row ${sel ? "selected" : ""}">
+                <span>${DATA.ITEMS[id].name} <small style="color:var(--ink-faint)">(${cKey === "passenger_go_bag" ? "Bag" : "Trunk"})</small></span>
+                <span>
+                  <span class="item-val">${val}</span>
+                  <button class="btn-sm" data-offer="${cKey}:${idx}">${sel ? "Remove" : "Offer"}</button>
+                </span>
+              </div>`;
+            })
+          ).join("")}
+        </div>
+        <div class="barter-col">
+          <h4>${stop.name} Stock <span>Ask: ${askSum}</span></h4>
+          ${stop.stock.length === 0
+            ? `<div class="poi-desc">Stock traded out.</div>`
+            : stop.stock.map((id, idx) => {
+                const selCount = BARTER_ASK.filter((x) => x === id).length;
+                const val = ENGINE.computeBarterValue(STATE, id, stop, false);
+                return `<div class="item-row ${selCount > 0 ? "selected" : ""}">
+                  <span>${DATA.ITEMS[id].name}</span>
+                  <span>
+                    <span class="item-val">${val}</span>
+                    <button class="btn-sm" data-ask="${id}:${idx}">${BARTER_ASK.includes(id) ? "Drop" : "Request"}</button>
+                  </span>
+                </div>`;
+              }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderServicesTab(stop, def, isCp) {
+    const services = isCp ? ["bathroom", "bath"] : (def?.services || []);
+    const labelMap = {
+      warm_up: "Warm Up by Vents/Fire (+1t, clears Temp)",
+      bath: "Wash Up (+35 Hygiene, +6 Fortitude, +1t)",
+      bathroom: "Use Clean Restroom (Clears Bladder)",
+      repair: "Shop Weld (+35 Integrity · 1 Scrap or 12M)",
+      rest_rented: "Sleep in Rented Bunk (+8t, partial ceiling)",
+      rest_rough_safe: "Camp by Perimeter (Auto-Shelter/Exposure)",
+      labor_trade: "Work Haul/Pest Shift (-20 Ch1, +14M & Item)",
+      clinic_light: "Dress Wounds (10M, treats all Ch3)",
+      hire_convoy: "Convoy Hiring Available in Raid Tab"
+    };
+    return `
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        ${services.map((s) =>
+          s === "hire_convoy"
+            ? `<span class="brand-sub">Temporary Raiding Convoy can be hired on the Raid tab.</span>`
+            : `<button data-service="${s}">${labelMap[s] || s}</button>`
+        ).join("")}
+        ${STATE.vehicle_state.is_live_in_shelter ? `<button class="btn-primary" id="btn-stop-rv-sleep">Sleep in Live-In RV (Full Ceiling)</button>` : ""}
+      </div>
+    `;
+  }
+
+  function renderLootTab(stop, def, isCp) {
+    return `
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <button data-service="inspect" ${stop.inspected ? "disabled" : ""}>
+          ${stop.inspected ? "Perimeter Surveyed" : "Inspect Sight & Look for Landmark Clues (+1t)"}
+        </button>
+        ${!isCp ? `<button data-service="scavenge" ${stop.scavenged ? "disabled" : ""}>
+          ${stop.scavenged ? "Scrap Picked Clean" : "Scavenge Loose Salvage (-14 Ch1, +1t)"}
+        </button>` : ""}
+      </div>
+      <p class="poi-desc">${def?.desc || ""}</p>
+    `;
+  }
+
+  function renderRaidLaunchTab(stop, def) {
+    const defenders = def?.defenders || [];
+    const soloRounds = CONFIG.RAID_MANUAL_ROUNDS(defenders.length, 0);
+    const convoyRounds = CONFIG.RAID_MANUAL_ROUNDS(defenders.length, 2);
+    const hasConvoyHire = (def?.services || []).includes("hire_convoy") || STATE.world_state.current_zone === "wild_west" || STATE.world_state.current_zone === "frosted_over";
+    return `
+      <p class="poi-desc" style="margin-bottom:10px;">
+        Defenders in pool: <strong>${defenders.length}</strong> (${defenders.map((d) => d.name).join(", ")}).
+        Mask status: <strong>${STATE.player_state.equipped_mask ? "CONCEALED (No rep penalty)" : "UNMASKED (Rep penalty on raid)"}</strong>.
+        Fixed time cost: <strong>${CONFIG.TICKS_PER_RAID} ticks</strong>.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button class="btn-danger" id="btn-launch-solo-raid">
+          Solo Raid (${soloRounds} Manual 1v1 Round${soloRounds > 1 ? "s" : ""} · Keep 100% Loot)
+        </button>
+        ${hasConvoyHire ? `<button class="btn-brass" id="btn-launch-convoy-raid" ${STATE.currencies.kiln_marks < 18 ? "disabled" : ""}>
+          Hire 2-Fighter Convoy (18 Marks · ${convoyRounds} Manual Round${convoyRounds > 1 ? "s" : ""})
+        </button>` : ""}
+      </div>
+    `;
+  }
+
+  function wireActiveTabEvents(bodyEl, stop) {
+    bodyEl.querySelectorAll("[data-cp-enter]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.enterCheckpoint(STATE, b.dataset.cpEnter);
+        if (!res.ok) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-cross]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ENGINE.crossCheckpointToNextZone(STATE);
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-act]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.checkpointAction(STATE, b.dataset.cpAct);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-buy-veh]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.checkpointAction(STATE, "buy_vehicle", b.dataset.cpBuyVeh);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-buy-mount]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.checkpointAction(STATE, "buy_mount", b.dataset.cpBuyMount);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-buy-item]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.checkpointAction(STATE, "buy_item", b.dataset.cpBuyItem);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    bodyEl.querySelectorAll("[data-cp-sell]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [container, idx] = b.dataset.cpSell.split(":");
+        ENGINE.checkpointAction(STATE, "sell_item", { container, index: Number(idx) });
+        renderAll();
+      })
+    );
+
+    bodyEl.querySelectorAll("[data-offer]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [container, idxStr] = b.dataset.offer.split(":");
+        const index = Number(idxStr);
+        const pos = BARTER_OFFER.findIndex((o) => o.container === container && o.index === index);
+        if (pos !== -1) BARTER_OFFER.splice(pos, 1);
+        else BARTER_OFFER.push({ container, index });
+        renderContextPanel();
+      })
+    );
+    bodyEl.querySelectorAll("[data-ask]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [id] = b.dataset.ask.split(":");
+        const pos = BARTER_ASK.indexOf(id);
+        if (pos !== -1) BARTER_ASK.splice(pos, 1);
+        else BARTER_ASK.push(id);
+        renderContextPanel();
+      })
+    );
+    document.getElementById("btn-toggle-labor")?.addEventListener("click", () => {
+      BARTER_LABOR = BARTER_LABOR > 0 ? 0 : 20;
+      renderContextPanel();
+    });
+    document.getElementById("btn-exec-barter")?.addEventListener("click", () => {
+      const res = ENGINE.executeBarter(STATE, BARTER_OFFER, BARTER_ASK, BARTER_LABOR);
+      if (res.ok) {
+        BARTER_OFFER = [];
+        BARTER_ASK = [];
+        BARTER_LABOR = 0;
+      } else {
+        ENGINE.pushLog(STATE, res.msg, "warn");
+      }
+      renderAll();
+    });
+
+    bodyEl.querySelectorAll("[data-service]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const res = ENGINE.useStopService(STATE, b.dataset.service);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    document.getElementById("btn-stop-rv-sleep")?.addEventListener("click", () => {
+      ENGINE.executeRest(STATE, "rv");
+      renderAll();
+    });
+
+    document.getElementById("btn-launch-solo-raid")?.addEventListener("click", () => {
+      ENGINE.startRaid(STATE, { hireConvoy: false });
+      renderAll();
+      openRaidModal();
+    });
+    document.getElementById("btn-launch-convoy-raid")?.addEventListener("click", () => {
+      const res = ENGINE.startRaid(STATE, { hireConvoy: true, convoyCost: 18 });
+      if (!res.ok) { ENGINE.pushLog(STATE, res.msg, "warn"); renderAll(); return; }
+      renderAll();
+      openRaidModal();
+    });
+  }
+
+  function renderRigAndLog() {
+    const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
+    const lm = STATE.world_state.active_landmark_target;
+    const inv = STATE.player_state.inventory;
+    const ch3 = STATE.player_state.channels.ch3_bodily_toll;
+
+    document.getElementById("rig-summary-body").innerHTML = `
+      <div class="summary-grid">
+        <div class="kv-box">
+          <div class="kv-label">Integrity &amp; Fuel</div>
+          <div class="kv-val">${STATE.vehicle_state.integrity}/${veh.max_integrity} Int · ${STATE.vehicle_state.fuel}/${veh.max_fuel} F</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-label">Go-Bag / Trunk</div>
+          <div class="kv-val">Bag ${inv.passenger_go_bag.length}/${veh.passenger_slots} · Trunk ${inv.vehicle_trunk.length}/${veh.trunk_slots}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-label">Shelter Class</div>
+          <div class="kv-val">${STATE.vehicle_state.is_live_in_shelter ? "Live-In RV" : ENGINE.hasItemAnywhere(STATE, "tarp_tent") ? "Tarp-Tent" : "Exposed / Rough"}</div>
+        </div>
+        <div class="kv-box">
+          <div class="kv-label">Landmark Clue</div>
+          <div class="kv-val">${lm ? `${lm.name} (${lm.areas_remaining})` : "None tracked"}</div>
+        </div>
+      </div>
+      <div class="ch3-pill-list">
+        ${ch3.length === 0
+          ? `<span class="brand-sub">Ch3 Bodily Toll: Clear</span>`
+          : ch3.map((c) => `<span class="ch3-pill ${c.treated ? "treated" : ""}">${c.name} [${Math.ceil(c.ticks_remaining)}t · ${c.treated ? "treated" : c.required_treatment}]</span>`).join("")}
+      </div>
+    `;
+
+    document.getElementById("log-count-badge").textContent = `${STATE.log.length} entries`;
+    document.getElementById("log-list").innerHTML = STATE.log
+      .map((l) => `<div class="log-entry ${l.tone}"><span class="log-tick">T${l.tick}</span>${l.text}</div>`)
+      .join("");
+  }
+
+  function renderQuickCareAndRep() {
+    const bar = document.getElementById("quick-care-bar");
+    const bag = STATE.player_state.inventory.passenger_go_bag;
+    const isRV = STATE.vehicle_state.is_live_in_shelter;
+
+    let html = `<button class="btn-sm" id="btn-quick-bladder">${isRV ? "RV Toilet (Bladder)" : "Roadside Stop (Bladder)"}</button>`;
+    if (!STATE.active_stop) {
+      html += `<button class="btn-sm" id="btn-quick-sleep">${isRV ? "Sleep in RV Cabin" : ENGINE.hasItemAnywhere(STATE, "tarp_tent") ? "Pitch Tent & Sleep" : "Sleep Rough (Exposure Risk)"}</button>`;
+    }
+    bag.forEach((id, idx) => {
+      const item = DATA.ITEMS[id];
+      if (!item || item.id === "machete" || item.id === "tarp_tent" || item.id === "transit_permit" || item.id === "xenotech_relay") return;
+      html += `<button class="btn-sm" data-use-bag="${idx}" title="${item.desc}">Use ${item.name}</button>`;
+    });
+    bar.innerHTML = html;
+
+    document.getElementById("btn-quick-bladder")?.addEventListener("click", () => {
+      ENGINE.relieveBladder(STATE, isRV ? "rv" : "bush");
+      renderAll();
+    });
+    document.getElementById("btn-quick-sleep")?.addEventListener("click", () => {
+      ENGINE.executeRest(STATE, "auto");
+      renderAll();
+    });
+    bar.querySelectorAll("[data-use-bag]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ENGINE.useItem(STATE, "passenger_go_bag", Number(b.dataset.useBag));
+        renderAll();
+      })
+    );
+
+    const rep = STATE.player_state.reputation;
+    document.getElementById("rep-strip").textContent =
+      `Union ${rep.checkpoint_union} · Freeholders ${rep.frontier_folk} · Red-Axle ${rep.iron_marauders}`;
+  }
+
+  // =========================================================================
+  // MODALS: CARGO, RAID, SAVE, CAPTURE
+  // =========================================================================
+  function openCargoModal() {
+    document.getElementById("cargo-modal").classList.add("open");
+    renderCargoModal();
+  }
+
+  function renderCargoModal() {
+    const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
+    const inv = STATE.player_state.inventory;
+    const crippled = STATE.vehicle_state.integrity <= 20 && veh.id !== "rusty_tricycle";
+
+    let html = `
+      <p class="poi-desc" style="margin-bottom:8px;">
+        <strong>Cab-vs-Trunk Rule:</strong> Items in your Passenger Go-Bag stay with you if the vehicle is destroyed and can be used mid-duel.
+        Trunk items are lost if the hull burns—or require Exertion to pry free if crippled.
+      </p>
+      ${crippled ? `<div class="autopause-banner">
+        <span>Vehicle crippled (${STATE.vehicle_state.integrity} Integrity). Pry Trunk (22 Ch1, +1t) or abandon frame.</span>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-brass btn-sm" id="btn-pry-trunk">Pry Jammed Trunk</button>
+          <button class="btn-danger btn-sm" id="btn-modal-abandon">Abandon to Tricycle</button>
+        </div>
+      </div>` : ""}
+      <div class="barter-grid">
+        <div class="barter-col">
+          <h4>Passenger Seat / Go-Bag <span>${inv.passenger_go_bag.length}/${veh.passenger_slots}</span></h4>
+          ${inv.passenger_go_bag.map((id, idx) => `<div class="item-row">
+            <span>${DATA.ITEMS[id].name}</span>
+            <span style="display:flex; gap:4px;">
+              <button class="btn-sm" data-use-cargo="passenger_go_bag:${idx}">Use</button>
+              <button class="btn-sm" data-move="passenger_go_bag:${idx}:vehicle_trunk">&rarr; Trunk</button>
+            </span>
+          </div>`).join("")}
+        </div>
+        <div class="barter-col">
+          <h4>Vehicle Trunk / Cargo Hold <span>${inv.vehicle_trunk.length}/${veh.trunk_slots}</span></h4>
+          ${inv.vehicle_trunk.map((id, idx) => `<div class="item-row">
+            <span>${DATA.ITEMS[id].name}</span>
+            <span style="display:flex; gap:4px;">
+              <button class="btn-sm" data-use-cargo="vehicle_trunk:${idx}">Use</button>
+              <button class="btn-sm" data-move="vehicle_trunk:${idx}:passenger_go_bag">&larr; Go-Bag</button>
+            </span>
+          </div>`).join("")}
+        </div>
+      </div>
+    `;
+    const body = document.getElementById("cargo-modal-body");
+    body.innerHTML = html;
+
+    body.querySelectorAll("[data-move]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [from, idx, to] = b.dataset.move.split(":");
+        const res = ENGINE.moveCargo(STATE, from, Number(idx), to);
+        if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+        renderAll();
+      })
+    );
+    body.querySelectorAll("[data-use-cargo]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const [cont, idx] = b.dataset.useCargo.split(":");
+        ENGINE.useItem(STATE, cont, Number(idx));
+        renderAll();
+      })
+    );
+    document.getElementById("btn-pry-trunk")?.addEventListener("click", () => {
+      ENGINE.pryJammedTrunk(STATE);
+      renderAll();
+    });
+    document.getElementById("btn-modal-abandon")?.addEventListener("click", () => {
+      ENGINE.abandonCrippledVehicle(STATE);
+      renderAll();
+    });
+  }
+
+  function openRaidModal() {
+    document.getElementById("raid-modal").classList.add("open");
+    renderRaidModal();
+  }
+
+  function renderRaidModal() {
+    const raid = STATE.active_raid;
+    if (!raid) {
+      document.getElementById("raid-modal").classList.remove("open");
+      return;
+    }
+    const closeBtn = document.getElementById("btn-close-raid");
+    const done = raid.outcome !== "ongoing";
+    closeBtn.disabled = !done;
+    closeBtn.textContent = done ? "Close Raid Report" : "In Combat";
+
+    const rep = STATE.player_state.reputation[raid.faction] || 0;
+    const canBetray = raid.convoy_hired && !raid.betrayed && rep >= 5 && !done;
+    const bagCombatItems = STATE.player_state.inventory.passenger_go_bag
+      .map((id, idx) => ({ id, idx, item: DATA.ITEMS[id] }))
+      .filter((x) => x.item && x.item.usable_in_combat);
+
+    let html = `
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <span class="brand-sub">Round ${raid.current_round}/${raid.manual_rounds_total} · Your HP: ${raid.player_hp}/${raid.player_max_hp} · Mask: ${STATE.player_state.equipped_mask ? "ON" : "OFF"}</span>
+        <span class="brand-sub">Outcome: ${raid.outcome.toUpperCase()}</span>
+      </div>
+    `;
+
+    if (raid.auto_pause_reason && !done) {
+      html += `
+        <div class="autopause-banner">
+          <span><strong>AUTO-PAUSE:</strong> ${raid.auto_pause_reason}</span>
+          <div style="display:flex; gap:6px;">
+            <button class="btn-brass btn-sm" data-raid-act="flee">Attempt Flee</button>
+            <button class="btn-danger btn-sm" data-raid-act="surrender">Surrender</button>
+            <button class="btn-sm" data-raid-act="dismiss_pause">Push On</button>
+          </div>
+        </div>
+      `;
+    }
+
+    html += `<div class="raid-pools">
+      <div class="barter-col">
+        <h4>Your Side (Ephemeral Pool)</h4>
+        <div class="fighter-card locked">
+          <span>You (Player)</span>
+          <span class="item-val">${raid.player_hp}/${raid.player_max_hp} HP</span>
+        </div>
+        ${raid.allies.map((a) => `<div class="fighter-card ${a.status !== "active" ? "down" : ""}">
+          <span>${a.name}</span>
+          <span class="item-val">${a.hp}/${a.max_hp} (${a.status})</span>
+        </div>`).join("")}
+        ${canBetray ? `<button class="btn-primary btn-sm" id="btn-betray-convoy" style="margin-top:6px;">Mid-Raid Betrayal: Defend Stop!</button>` : ""}
+      </div>
+      <div class="barter-col">
+        <h4>Opposing Pool (Select 1v1 Target)</h4>
+        ${raid.enemies.map((e) => `<div class="fighter-card ${raid.locked_enemy_id === e.id ? "locked" : ""} ${e.status !== "active" ? "down" : ""}">
+          <span>${e.name}</span>
+          <span style="display:flex; align-items:center; gap:6px;">
+            <span class="item-val">${e.hp}/${e.max_hp} (${e.status})</span>
+            ${e.status === "active" && !raid.locked_enemy_id && !done ? `<button class="btn-sm btn-danger" data-pick-enemy="${e.id}">Duel</button>` : ""}
+          </span>
+        </div>`).join("")}
+      </div>
+    </div>`;
+
+    if (!done) {
+      if (raid.locked_enemy_id) {
+        html += `<div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+          <button class="btn-danger" data-raid-act="strike">Strike (-7 Ch1)</button>
+          <button class="btn-danger" data-raid-act="heavy">Heavy Blow (-16 Ch1)</button>
+          <button class="btn-primary" data-raid-act="guard">Guard &amp; Breathe (+12 Ch1)</button>
+          <button class="btn-brass" data-raid-act="flee">Flee (-10 Ch1)</button>
+          <button data-raid-act="surrender">Surrender</button>
+          ${bagCombatItems.map((b) => `<button class="btn-sm" data-raid-item="${b.idx}">Go-Bag: ${b.item.name}</button>`).join("")}
+        </div>`;
+      } else {
+        html += `<p class="poi-desc" style="margin-bottom:10px;">Select an active opponent above to lock your 1v1 duel for Round ${raid.current_round}.</p>`;
+      }
+    }
+
+    html += `<div class="log-list" style="max-height:170px; overflow-y:auto;">
+      ${raid.combat_log.map((l) => `<div class="log-entry">${l}</div>`).join("")}
+    </div>`;
+
+    const body = document.getElementById("raid-modal-body");
+    body.innerHTML = html;
+
+    body.querySelectorAll("[data-pick-enemy]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ENGINE.selectRaidTarget(STATE, b.dataset.pickEnemy);
+        renderAll();
+      })
+    );
+    body.querySelectorAll("[data-raid-act]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ENGINE.raidTurn(STATE, b.dataset.raidAct);
+        renderAll();
+      })
+    );
+    body.querySelectorAll("[data-raid-item]").forEach((b) =>
+      b.addEventListener("click", () => {
+        ENGINE.raidTurn(STATE, "item", Number(b.dataset.raidItem));
+        renderAll();
+      })
+    );
+    document.getElementById("btn-betray-convoy")?.addEventListener("click", () => {
+      ENGINE.betrayConvoy(STATE);
+      renderAll();
+    });
+  }
+
+  function renderCaptureModalIfNeeded() {
+    const modal = document.getElementById("capture-modal");
+    if (!STATE.pending_capture) {
+      modal.classList.remove("open");
+      return;
+    }
+    const cap = STATE.pending_capture;
+    document.getElementById("capture-modal-title").textContent =
+      cap.type === "city_jail" ? "Captured — City Jail" : "Captured — Raider Nest";
+    document.getElementById("capture-modal-body").innerHTML = `
+      <p style="margin-bottom:10px;">You went down at <strong>${cap.location}</strong> (${cap.reason}) and were hauled to <strong>${cap.type === "city_jail" ? "City Jail" : "a Raider Nest"}</strong>.</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        ${cap.type === "city_jail" && STATE.currencies.kiln_marks >= 18
+          ? `<button class="btn-brass" id="btn-cap-bail">Pay 18 Marks Bail (+4 Ticks)</button>` : ""}
+        <button class="btn-primary" id="btn-cap-work">${cap.type === "city_jail" ? "Work Off Damages (+8 Ticks, -24 Ch1)" : "Break Out Bruised (-2 Trunk Items, +6 Ticks)"}</button>
+      </div>
+    `;
+    modal.classList.add("open");
+    document.getElementById("btn-cap-bail")?.addEventListener("click", () => {
+      ENGINE.resolveCaptureOutcome(STATE, "pay_fine");
+      renderAll();
+    });
+    document.getElementById("btn-cap-work")?.addEventListener("click", () => {
+      ENGINE.resolveCaptureOutcome(STATE, "work_off");
+      renderAll();
+    });
+  }
+
+  function renderSaveModal() {
+    const json = ENGINE.exportSaveString(STATE);
+    const body = document.getElementById("save-modal-body");
+    body.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <button class="btn-primary" id="btn-new-moped">New Run: Delivery Moped</button>
+        <button class="btn-brass" id="btn-new-trike">New Run: Rusty Tricycle (Hard)</button>
+        <button id="btn-download-save">Download .json</button>
+        <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; background:var(--bg-raised); border:1px solid var(--seam-bright); padding:5px 10px; border-radius:4px;">
+          Upload .json <input type="file" id="input-upload-save" accept=".json,application/json" style="display:none;">
+        </label>
+      </div>
+      <textarea id="save-json-area" style="width:100%; height:240px; background:var(--bg-inset); border:1px solid var(--seam); padding:8px; font-family:var(--font-mono); font-size:11px; border-radius:4px;">${json.replace(/</g, "&lt;")}</textarea>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button class="btn-primary" id="btn-import-json">Import State from Textbox</button>
+      </div>
+    `;
+
+    document.getElementById("btn-new-moped")?.addEventListener("click", () => {
+      setState(ENGINE.createInitialState({ preset: "moped" }));
+      document.getElementById("save-modal").classList.remove("open");
+    });
+    document.getElementById("btn-new-trike")?.addEventListener("click", () => {
+      setState(ENGINE.createInitialState({ preset: "tricycle" }));
+      document.getElementById("save-modal").classList.remove("open");
+    });
+    document.getElementById("btn-import-json")?.addEventListener("click", () => {
+      try {
+        const next = ENGINE.importSaveString(document.getElementById("save-json-area").value);
+        setState(next);
+        document.getElementById("save-modal").classList.remove("open");
+      } catch (err) {
+        ENGINE.pushLog(STATE, `Import error: ${err.message}`, "danger");
+        renderAll();
+      }
+    });
+    document.getElementById("btn-download-save")?.addEventListener("click", () => {
+      const blob = new Blob([ENGINE.exportSaveString(STATE)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `patchwork_mile_t${STATE.world_state.time_ticks}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById("input-upload-save")?.addEventListener("change", (ev) => {
+      const f = ev.target.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          setState(ENGINE.importSaveString(String(reader.result)));
+          document.getElementById("save-modal").classList.remove("open");
+        } catch (err) {
+          ENGINE.pushLog(STATE, `File import error: ${err.message}`, "danger");
+          renderAll();
+        }
+      };
+      reader.readAsText(f);
+    });
+  }
+
+  function renderModalsIfOpen() {
+    if (document.getElementById("cargo-modal").classList.contains("open")) renderCargoModal();
+    if (document.getElementById("raid-modal").classList.contains("open")) renderRaidModal();
+    if (document.getElementById("save-modal").classList.contains("open")) renderSaveModal();
+    renderCaptureModalIfNeeded();
+  }
+
+  // Global Header & Modal Wire-Up
+  function boot() {
+    if (typeof document === "undefined") return;
+    RENDERER.initParticles();
+
+    document.getElementById("btn-toggle-mask")?.addEventListener("click", () => {
+      const res = ENGINE.toggleMask(STATE);
+      if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+      renderAll();
+    });
+    document.getElementById("btn-open-cargo")?.addEventListener("click", openCargoModal);
+    document.getElementById("btn-close-cargo")?.addEventListener("click", () =>
+      document.getElementById("cargo-modal").classList.remove("open")
+    );
+    document.getElementById("btn-close-raid")?.addEventListener("click", () => {
+      if (STATE.active_raid && STATE.active_raid.outcome !== "ongoing") {
+        STATE.active_raid = null;
+        document.getElementById("raid-modal").classList.remove("open");
+        renderAll();
+      }
+    });
+    document.getElementById("btn-open-save")?.addEventListener("click", () => {
+      document.getElementById("save-modal").classList.add("open");
+      renderSaveModal();
+    });
+    document.getElementById("btn-close-save")?.addEventListener("click", () =>
+      document.getElementById("save-modal").classList.remove("open")
+    );
+
+    renderAll();
+
+    const loop = (ts) => {
+      if (!STATE.active_stop) {
+        RENDERER.drawCruiseFrame(ts, STATE);
+      }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  if (typeof window !== "undefined") {
+    window.__PATCHWORK__ = {
+      CONFIG,
+      DATA,
+      ENGINE,
+      getState: () => STATE,
+      setState
+    };
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", boot);
+    } else {
+      boot();
+    }
+  }
+})();
+</script>
+</body>
+</html>
