@@ -1,11 +1,14 @@
 import { VEHICLES, MOUNTS } from "./vehicles.js";
-import { ITEMS } from "./items.js";
+import { EQUIPMENT_SLOTS, ITEMS } from "./items.js";
 import { CH3_CONDITIONS, OOPSIE_TABLE } from "./conditions.js";
-import { FACTIONS, ZONE_ORDER, ZONES } from "./zones.js";
+import { FACTIONS, HOSTILITY_TIERS, SETTLEMENT_TIERS, ZONE_ORDER, ZONES } from "./zones.js";
 import { STOP_ARCHETYPES, CHECKPOINT } from "./stops.js";
 
 export {
   FACTIONS,
+  HOSTILITY_TIERS,
+  SETTLEMENT_TIERS,
+  EQUIPMENT_SLOTS,
   VEHICLES,
   MOUNTS,
   ITEMS,
@@ -19,6 +22,9 @@ export {
 
 export const DATA = {
   FACTIONS,
+  HOSTILITY_TIERS,
+  SETTLEMENT_TIERS,
+  EQUIPMENT_SLOTS,
   VEHICLES,
   MOUNTS,
   ITEMS,

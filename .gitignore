@@ -1,0 +1,6 @@
+.agents*
+AGENTS.md
+GEMINI.md
+.save/
+__pycache__/
+*.pyc

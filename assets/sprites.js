@@ -4,6 +4,7 @@
 export function renderPlayerSprite(opts = {}) {
   const {
     pose = "standing", // standing | combat | guard
+    equipment = null,
     mask = false,
     weapon = null,
     armor = null,
@@ -14,19 +15,29 @@ export function renderPlayerSprite(opts = {}) {
     size = 96
   } = opts;
 
+  const slots = equipment?.slots || {};
+  const accs = equipment?.accessories || [];
+  const hasHelmet = slots.head === "moped_helmet" || slots.upper_face === "moped_helmet";
+  const hasBandana = Boolean(mask || slots.lower_face === "cloth_mask");
+  const hasRainJacket = slots.over === "rain_jacket";
+  const hasPlate = armor === "shield_plate" || slots.over === "shield_plate";
+  const hasSatchel = slots.pack === "courier_satchel";
+  const hasMachete = weapon === "machete" || accs.includes("machete");
+  const hasThighPouch = accs.includes("thigh_pouch");
+
   const flip = facing === "left" ? `transform="translate(96,0) scale(-1,1)"` : "";
   const slumpY = fatigued ? 3 : 0;
   const bodyTilt = pose === "combat" ? "rotate(6 48 64)" : pose === "guard" ? "rotate(-5 48 64)" : "";
 
   const backpack = `
     <g id="layer-pack">
-      <rect x="26" y="${38 + slumpY}" width="13" height="24" rx="3" fill="#4f4335" stroke="#181410" stroke-width="1.8"/>
-      <rect x="28" y="${42 + slumpY}" width="9" height="6" rx="1" fill="#6b5c49"/>
-      <line x1="26" y1="${52 + slumpY}" x2="39" y2="${52 + slumpY}" stroke="#2b241c" stroke-width="1.5"/>
+      ${hasSatchel ? `
+        <rect x="25" y="${39 + slumpY}" width="14" height="23" rx="3" fill="#4f4335" stroke="#181410" stroke-width="1.8"/>
+        <rect x="27" y="${43 + slumpY}" width="10" height="6" rx="1" fill="#8c755d"/>
+        <line x1="25" y1="${53 + slumpY}" x2="39" y2="${53 + slumpY}" stroke="#2b241c" stroke-width="1.5"/>
+      ` : ""}
       ${shelter === "tarp_tent" ? `
         <rect x="24" y="${31 + slumpY}" width="16" height="8" rx="4" fill="#5a6338" stroke="#181410" stroke-width="1.5"/>
-        <line x1="28" y1="${31 + slumpY}" x2="28" y2="${39 + slumpY}" stroke="#b8a378" stroke-width="1.4"/>
-        <line x1="36" y1="${31 + slumpY}" x2="36" y2="${39 + slumpY}" stroke="#b8a378" stroke-width="1.4"/>
       ` : ""}
     </g>
   `;
@@ -35,36 +46,39 @@ export function renderPlayerSprite(opts = {}) {
     ? `
       <path d="M41 64 L34 86 L41 88 L46 68 Z" fill="#2c333a" stroke="#141619" stroke-width="1.8"/>
       <path d="M51 64 L61 85 L54 88 L47 68 Z" fill="#374049" stroke="#141619" stroke-width="1.8"/>
+      ${hasThighPouch ? `<rect x="52" y="69" width="7" height="8" rx="1.5" fill="#6b5c49" stroke="#141619" stroke-width="1.2"/>` : ""}
       <rect x="31" y="84" width="12" height="6" rx="2" fill="#261c15" stroke="#120d0a" stroke-width="1.5"/>
       <rect x="52" y="84" width="13" height="6" rx="2" fill="#261c15" stroke="#120d0a" stroke-width="1.5"/>
     `
     : `
       <rect x="39" y="64" width="8" height="22" rx="2" fill="#2c333a" stroke="#141619" stroke-width="1.8"/>
       <rect x="49" y="64" width="8" height="22" rx="2" fill="#374049" stroke="#141619" stroke-width="1.8"/>
+      ${hasThighPouch ? `<rect x="51" y="68" width="7" height="8" rx="1.5" fill="#6b5c49" stroke="#141619" stroke-width="1.2"/>` : ""}
       <rect x="37" y="83" width="11" height="6" rx="2" fill="#261c15" stroke="#120d0a" stroke-width="1.5"/>
       <rect x="49" y="83" width="12" height="6" rx="2" fill="#261c15" stroke="#120d0a" stroke-width="1.5"/>
     `;
 
+  const coatColor = hasRainJacket ? "#3fa396" : "#6e5a46";
+  const coatStroke = hasRainJacket ? "#101718" : "#181410";
+
   const torso = `
     <g id="layer-torso" transform="${bodyTilt}">
-      <path d="M36 ${37 + slumpY} L60 ${37 + slumpY} L58 ${66 + slumpY} L38 ${66 + slumpY} Z" fill="#6e5a46" stroke="#181410" stroke-width="1.9" stroke-linejoin="round"/>
-      <path d="M47 ${37 + slumpY} L47 ${66 + slumpY}" stroke="#44372a" stroke-width="1.6"/>
-      <path d="M37 ${39 + slumpY} L46 ${45 + slumpY} L59 ${39 + slumpY}" fill="none" stroke="#8c755d" stroke-width="1.6"/>
+      <path d="M36 ${37 + slumpY} L60 ${37 + slumpY} L58 ${66 + slumpY} L38 ${66 + slumpY} Z" fill="${coatColor}" stroke="${coatStroke}" stroke-width="1.9" stroke-linejoin="round"/>
+      <path d="M47 ${37 + slumpY} L47 ${66 + slumpY}" stroke="rgba(0,0,0,0.32)" stroke-width="1.6"/>
       <rect x="37" y="${59 + slumpY}" width="22" height="5" fill="#2b211a"/>
-      <rect x="46" y="${59 + slumpY}" width="5" height="5" fill="#c29b40"/>
-      ${armor === "shield_plate" ? `
+      <rect x="46" y="${59 + slumpY}" width="5" height="5" fill="#c98b4b"/>
+      ${hasPlate ? `
         <g id="layer-armor">
           <path d="M39 ${40 + slumpY} L57 ${40 + slumpY} L55 ${57 + slumpY} L48 ${60 + slumpY} L41 ${57 + slumpY} Z" fill="#5e6b73" stroke="#181b1e" stroke-width="1.8"/>
           <path d="M42 ${43 + slumpY} L54 ${43 + slumpY} L53 ${54 + slumpY} L48 ${56 + slumpY} L43 ${54 + slumpY} Z" fill="#78858e" opacity="0.7"/>
           <circle cx="42" cy="${43 + slumpY}" r="1.2" fill="#d9dfe3"/>
           <circle cx="54" cy="${43 + slumpY}" r="1.2" fill="#d9dfe3"/>
-          <line x1="48" y1="${41 + slumpY}" x2="48" y2="${58 + slumpY}" stroke="#31383d" stroke-width="1.4"/>
         </g>
       ` : ""}
       ${injured ? `
         <g id="layer-injury">
           <path d="M38 ${46 + slumpY} L58 ${53 + slumpY}" stroke="#ede6da" stroke-width="4" stroke-linecap="round"/>
-          <path d="M46 ${49 + slumpY} L51 ${51 + slumpY}" stroke="#af1600" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M46 ${49 + slumpY} L51 ${51 + slumpY}" stroke="#c4452d" stroke-width="2.2" stroke-linecap="round"/>
         </g>
       ` : ""}
     </g>
@@ -74,44 +88,42 @@ export function renderPlayerSprite(opts = {}) {
     <g id="layer-head" transform="${bodyTilt}">
       <rect x="44" y="${32 + slumpY}" width="8" height="7" fill="#c9a282"/>
       <circle cx="48" cy="${24 + slumpY}" r="10.5" fill="#d7b190" stroke="#181410" stroke-width="1.8"/>
-      <!-- Hood / Cap -->
-      <path d="M37 ${23 + slumpY} C37 ${13 + slumpY} 59 ${13 + slumpY} 59 ${23 + slumpY} L57 ${19 + slumpY} L39 ${19 + slumpY} Z" fill="#3a454d" stroke="#14181c" stroke-width="1.6"/>
-      <path d="M38 ${19 + slumpY} L62 ${20 + slumpY}" stroke="#242c33" stroke-width="2.4" stroke-linecap="round"/>
-      <!-- Eyes / Brow -->
-      <circle cx="45" cy="${24 + slumpY}" r="1.3" fill="#181410"/>
-      <circle cx="53" cy="${24 + slumpY}" r="1.3" fill="#181410"/>
-      <path d="M42 ${21.5 + slumpY} L47 ${22 + slumpY} M50 ${22 + slumpY} L56 ${21.5 + slumpY}" stroke="#2b211a" stroke-width="1.3"/>
-      ${injured ? `<path d="M38 ${18 + slumpY} L57 ${21 + slumpY}" stroke="#ede6da" stroke-width="2.8"/>` : ""}
-      ${mask ? `
+      ${hasHelmet ? `
+        <g id="layer-helmet">
+          <path d="M36 ${25 + slumpY} C36 ${11 + slumpY} 60 ${11 + slumpY} 60 ${25 + slumpY} L57 ${22 + slumpY} L39 ${22 + slumpY} Z" fill="#31383d" stroke="#101718" stroke-width="1.8"/>
+          <rect x="41" y="${19 + slumpY}" width="17" height="7" rx="2.5" fill="#7eb2cc" fill-opacity="0.78" stroke="#101718" stroke-width="1.4"/>
+        </g>
+      ` : `
+        <path d="M37 ${23 + slumpY} C37 ${13 + slumpY} 59 ${13 + slumpY} 59 ${23 + slumpY} L57 ${19 + slumpY} L39 ${19 + slumpY} Z" fill="#3a454d" stroke="#14181c" stroke-width="1.6"/>
+        <circle cx="45" cy="${24 + slumpY}" r="1.3" fill="#181410"/>
+        <circle cx="53" cy="${24 + slumpY}" r="1.3" fill="#181410"/>
+      `}
+      ${hasBandana ? `
         <g id="layer-mask">
-          <path d="M39 ${26 + slumpY} Q48 ${24 + slumpY} 58 ${26 + slumpY} L56 ${35 + slumpY} Q48 ${38 + slumpY} 40 ${35 + slumpY} Z" fill="#4a1e24" stroke="#181410" stroke-width="1.6"/>
-          <path d="M43 ${29 + slumpY} L54 ${29 + slumpY} M44 ${32 + slumpY} L53 ${32 + slumpY}" stroke="#bfa87a" stroke-width="1.1" stroke-dasharray="2 2"/>
-          <circle cx="53" cy="${31 + slumpY}" r="2.4" fill="#31383d" stroke="#bfa87a" stroke-width="1"/>
+          <path d="M39 ${26 + slumpY} Q48 ${24 + slumpY} 58 ${26 + slumpY} L56 ${35 + slumpY} Q48 ${38 + slumpY} 40 ${35 + slumpY} Z" fill="#c4452d" stroke="#181410" stroke-width="1.6"/>
+          <path d="M43 ${29 + slumpY} L54 ${29 + slumpY} M44 ${32 + slumpY} L53 ${32 + slumpY}" stroke="#f0e7d8" stroke-width="1.1" stroke-dasharray="2 2"/>
         </g>
       ` : `
         <path d="M46 ${30 + slumpY} Q49 ${fatigued ? 29 + slumpY : 31.5 + slumpY} 52 ${30 + slumpY}" fill="none" stroke="#5c3d2e" stroke-width="1.3" stroke-linecap="round"/>
       `}
-      <!-- Scarf -->
-      <path d="M38 ${34 + slumpY} Q48 ${39 + slumpY} 58 ${34 + slumpY} L56 ${40 + slumpY} Q48 ${43 + slumpY} 40 ${40 + slumpY} Z" fill="#9c4a3e" stroke="#181410" stroke-width="1.4"/>
+      <path d="M38 ${34 + slumpY} Q48 ${39 + slumpY} 58 ${34 + slumpY} L56 ${40 + slumpY} Q48 ${43 + slumpY} 40 ${40 + slumpY} Z" fill="#c98b4b" stroke="#181410" stroke-width="1.4"/>
     </g>
   `;
 
   const armAndWeapon = pose === "guard"
     ? `
       <g id="layer-arm-weapon">
-        <path d="M55 ${41 + slumpY} L65 ${48 + slumpY} L59 ${56 + slumpY}" fill="none" stroke="#6e5a46" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M55 ${41 + slumpY} L65 ${48 + slumpY} L59 ${56 + slumpY}" fill="none" stroke="#181410" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M55 ${41 + slumpY} L65 ${48 + slumpY} L59 ${56 + slumpY}" fill="none" stroke="${coatColor}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
         <rect x="61" y="${34 + slumpY}" width="7" height="28" rx="2" fill="#5e6b73" stroke="#181b1e" stroke-width="1.8"/>
       </g>
     `
     : pose === "combat"
       ? `
         <g id="layer-arm-weapon">
-          <path d="M56 ${42 + slumpY} L69 ${47 + slumpY}" stroke="#6e5a46" stroke-width="6.5" stroke-linecap="round"/>
+          <path d="M56 ${42 + slumpY} L69 ${47 + slumpY}" stroke="${coatColor}" stroke-width="6.5" stroke-linecap="round"/>
           <circle cx="70" cy="${47 + slumpY}" r="3.5" fill="#d7b190" stroke="#181410" stroke-width="1.4"/>
-          ${weapon === "machete" ? `
+          ${hasMachete ? `
             <path d="M70 ${46 + slumpY} L88 ${22 + slumpY} L91 ${26 + slumpY} L74 ${49 + slumpY} Z" fill="#c8d6db" stroke="#1b232a" stroke-width="1.6"/>
-            <line x1="72" y1="${45 + slumpY}" x2="87" y2="${26 + slumpY}" stroke="#eef8fc" stroke-width="1.2"/>
             <rect x="66" y="${45 + slumpY}" width="7" height="4" rx="1" transform="rotate(-48 70 ${47 + slumpY})" fill="#544943" stroke="#16171a" stroke-width="1.2"/>
           ` : `
             <rect x="68" y="${43 + slumpY}" width="12" height="5" rx="2" fill="#544943" stroke="#16171a" stroke-width="1.4"/>
@@ -120,9 +132,9 @@ export function renderPlayerSprite(opts = {}) {
       `
       : `
         <g id="layer-arm-weapon">
-          <path d="M56 ${42 + slumpY} L62 ${58 + slumpY}" stroke="#6e5a46" stroke-width="6" stroke-linecap="round"/>
+          <path d="M56 ${42 + slumpY} L62 ${58 + slumpY}" stroke="${coatColor}" stroke-width="6" stroke-linecap="round"/>
           <circle cx="62" cy="${59 + slumpY}" r="3.2" fill="#d7b190" stroke="#181410" stroke-width="1.4"/>
-          ${weapon === "machete" ? `
+          ${hasMachete ? `
             <path d="M62 ${59 + slumpY} L76 ${71 + slumpY} L79 ${68 + slumpY} L65 ${56 + slumpY} Z" fill="#c8d6db" stroke="#1b232a" stroke-width="1.5"/>
           ` : ""}
         </g>
@@ -236,8 +248,9 @@ export function renderEnemySprite(opts = {}) {
 
 export function renderVehicleThumbSvg(chassisId, mounts = [], integrityRatio = 1) {
   const damaged = integrityRatio < 0.45;
+  const attrs = `width="120" height="62" preserveAspectRatio="xMidYMid meet" style="max-width:100%; max-height:100%; display:block;" xmlns="http://www.w3.org/2000/svg"`;
   if (chassisId === "rusty_tricycle") {
-    return `<svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 120 70" ${attrs}>
       <circle cx="32" cy="50" r="14" fill="none" stroke="#8f563b" stroke-width="3.5"/>
       <circle cx="88" cy="51" r="12" fill="none" stroke="#8f563b" stroke-width="3.5"/>
       <path d="M32 50 L56 30 L88 51 M56 30 L64 16 L76 18" fill="none" stroke="#c97b42" stroke-width="3.2" stroke-linecap="round"/>
@@ -245,7 +258,7 @@ export function renderVehicleThumbSvg(chassisId, mounts = [], integrityRatio = 1
     </svg>`;
   }
   if (chassisId === "delivery_moped") {
-    return `<svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 120 70" ${attrs}>
       <circle cx="30" cy="52" r="13" fill="#1b232a" stroke="#5d737e" stroke-width="3"/>
       <circle cx="90" cy="52" r="13" fill="#1b232a" stroke="#5d737e" stroke-width="3"/>
       <path d="M26 42 L86 42 L94 28 L76 28 L66 42" fill="#3d6b8c" stroke="#12192c" stroke-width="2"/>
@@ -254,7 +267,7 @@ export function renderVehicleThumbSvg(chassisId, mounts = [], integrityRatio = 1
       ${damaged ? `<path d="M48 26 L56 16 M55 24 L62 18" stroke="#c95126" stroke-width="2"/>` : ""}
     </svg>`;
   }
-  return `<svg viewBox="0 0 140 74" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="0 0 140 74" width="132" height="62" preserveAspectRatio="xMidYMid meet" style="max-width:100%; max-height:100%; display:block;" xmlns="http://www.w3.org/2000/svg">
     ${mounts.includes("roof_solar") ? `<rect x="22" y="10" width="52" height="5" fill="#2d5d9f" stroke="#9abed9" stroke-width="1"/>` : ""}
     ${mounts.includes("fresh_water_tank") ? `<rect x="78" y="9" width="22" height="7" rx="3" fill="#7eb2cc" stroke="#1f3a52" stroke-width="1.2"/>` : ""}
     <path d="M14 54 L14 18 Q14 14 20 14 L102 14 L126 30 L126 54 Z" fill="#5d737e" stroke="#1b232a" stroke-width="2.2"/>

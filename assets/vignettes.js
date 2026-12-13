@@ -122,7 +122,8 @@ export function buildVignetteSvg({
     .replace(/<\/svg>$/, "");
   const playerInner = renderPlayerSprite({
     pose: "standing",
-    mask: Boolean(gear?.mask),
+    equipment: gear?.slots ? gear : null,
+    mask: Boolean(gear?.mask || gear?.slots?.lower_face === "cloth_mask"),
     weapon: gear?.weapon || null,
     armor: gear?.armor || null,
     shelter: gear?.shelter || null,

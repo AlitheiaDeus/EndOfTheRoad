@@ -1,37 +1,51 @@
 :root {
-  /* Constant ChromaForge Wada #95 Chrome Tokens */
-  --wada-canvas: #faf0ef;
-  --wada-surface: #fdf8f8;
-  --wada-elevated: #efeaea;
-  --wada-border: #a8a3a3;
-  --wada-ink: #120b0b;
-  --wada-muted: #6b6565;
-  --wada-accent: #af1600;
-  --wada-accent-2: #008436;
+  /* Default Dark Constant Chrome: ChromaForge "Deep Slate & Verdigris" */
+  --chrome-canvas: #101718;
+  --chrome-surface: #182325;
+  --chrome-elevated: #223134;
+  --chrome-border: #364b4e;
+  --chrome-ink: #e7efef;
+  --chrome-muted: #9eb3b4;
+  --chrome-accent: #3fa396;
+  --chrome-accent-2: #c98b4b;
+  --chrome-danger: #c4452d;
 
-  /* Status Tiers (ChromaForge Wada #95) */
-  --tier-clear: #2c5f47;
-  --tier-strained: #7d5421;
-  --tier-critical: #c95126;
-  --tier-breaking: #af1600;
+  /* Status Tiers */
+  --tier-clear: #3fa396;
+  --tier-strained: #c98b4b;
+  --tier-critical: #d96236;
+  --tier-breaking: #c4452d;
 
-  /* Zone-Reactive Theme Tokens (updated dynamically per zone in render_hud.js) */
-  --z-bg: #dce7ec;
-  --z-surface: #e9eff1;
-  --z-elevated: #eef8fc;
-  --z-inset: #c8d6db;
-  --z-border: #8ea4ae;
+  /* Zone-Reactive Theme Tokens (updated per zone & Dark/Light mode in render_hud.js) */
+  --z-bg: #0f1c2e;
+  --z-surface: #1b232a;
+  --z-elevated: #1f3a52;
+  --z-inset: #0b1420;
+  --z-border: #36454f;
   --z-border-strong: #5d737e;
-  --z-ink: #1b232a;
-  --z-ink-dim: #36454f;
-  --z-accent: #3d6b8c;
-  --z-accent-ink: #eef8fc;
+  --z-ink: #e9eff1;
+  --z-ink-dim: #8ea4ae;
+  --z-accent: #7eb2cc;
+  --z-accent-ink: #0f1c2e;
 
   --font-ui: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
   --radius-sm: 4px;
   --radius-md: 6px;
   --ease-spring: cubic-bezier(0.21, 1.17, 0.38, 1.0);
+}
+
+/* Light Mode Constant Chrome: ChromaForge "Kyoto Matcha & Clay" */
+html[data-theme="light"] {
+  --chrome-canvas: #ebe6d8;
+  --chrome-surface: #f7f3ea;
+  --chrome-elevated: #e3dccb;
+  --chrome-border: #9c927d;
+  --chrome-ink: #21201c;
+  --chrome-muted: #615d52;
+  --chrome-accent: #4a6449;
+  --chrome-accent-2: #9e5a3c;
+  --chrome-danger: #a63426;
 }
 
 * {
@@ -48,7 +62,7 @@ html, body {
   font-size: 13px;
   line-height: 1.4;
   overflow: hidden;
-  transition: background-color 280ms ease, color 280ms ease;
+  transition: background-color 240ms ease, color 240ms ease;
 }
 
 button, input, select, textarea {
@@ -72,7 +86,7 @@ button {
 }
 button:hover:not(:disabled) {
   border-color: var(--z-accent);
-  filter: brightness(1.06);
+  filter: brightness(1.08);
 }
 button:active:not(:disabled) {
   transform: translateY(1px);
@@ -87,43 +101,37 @@ button.btn-primary {
   color: var(--z-accent-ink);
 }
 button.btn-brass {
-  background: var(--wada-surface);
-  border-color: var(--wada-accent);
-  color: var(--wada-accent);
+  background: var(--chrome-surface);
+  border-color: var(--chrome-accent-2);
+  color: var(--chrome-accent-2);
 }
 button.btn-brass:hover:not(:disabled) {
-  background: var(--wada-accent);
-  color: #ffffff;
+  background: var(--chrome-accent-2);
+  color: var(--chrome-canvas);
 }
 button.btn-danger {
-  background: #af1600;
-  border-color: #7d0f00;
+  background: var(--chrome-danger);
+  border-color: var(--chrome-danger);
   color: #ffffff;
 }
 button.btn-sm {
   padding: 4px 8px;
   font-size: 12px;
 }
-button.wada-btn {
-  background: var(--wada-surface);
-  border: 1.5px solid var(--wada-border);
-  color: var(--wada-ink);
+button.chrome-btn {
+  background: var(--chrome-surface);
+  border: 1.5px solid var(--chrome-border);
+  color: var(--chrome-ink);
 }
-button.wada-btn:hover:not(:disabled) {
-  border-color: var(--wada-accent);
-  color: var(--wada-accent);
-}
-button.wada-btn.active,
-button.wada-btn.active:hover:not(:disabled) {
-  background: var(--wada-accent-2);
-  border-color: var(--wada-accent-2);
-  color: #ffffff;
+button.chrome-btn:hover:not(:disabled) {
+  border-color: var(--chrome-accent);
+  color: var(--chrome-accent);
 }
 
-/* App Shell: Full-width viewport on top, tabbed command deck below */
+/* App Shell */
 #app {
   display: grid;
-  grid-template-rows: clamp(230px, 38vh, 360px) 1fr;
+  grid-template-rows: clamp(220px, 36vh, 340px) 1fr;
   height: 100vh;
   width: 100%;
   background: var(--z-bg);
@@ -136,7 +144,7 @@ button.wada-btn.active:hover:not(:disabled) {
   height: 100%;
   overflow: hidden;
   border-bottom: 2px solid var(--z-border-strong);
-  background: #121316;
+  background: var(--chrome-canvas);
 }
 
 #cruise-canvas {
@@ -159,7 +167,7 @@ button.wada-btn.active:hover:not(:disabled) {
   display: block;
 }
 
-/* Floating HUD Overlays (ChromaForge Wada #95 Constant Chrome) */
+/* Floating HUD Overlays */
 .hud-float {
   position: absolute;
   display: flex;
@@ -167,21 +175,25 @@ button.wada-btn.active:hover:not(:disabled) {
   gap: 6px;
   flex-wrap: wrap;
   z-index: 4;
-  pointer-events: auto;
 }
-.hud-top-left { top: 10px; left: 12px; }
+.hud-top-left { top: 10px; left: 12px; max-width: calc(100% - 170px); }
 .hud-top-right { top: 10px; right: 12px; }
 .hud-bot-left { bottom: 10px; left: 12px; }
 .hud-bot-right { bottom: 10px; right: 12px; }
+@media (max-width: 680px) {
+  .hud-top-left { max-width: calc(100% - 140px); gap: 4px; }
+  .hud-pill { font-size: 10px; padding: 3px 6px; }
+}
 
 .hud-brand {
   font-weight: 900;
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  letter-spacing: 0.12em;
   padding: 4px 10px;
-  background: var(--wada-ink);
-  color: var(--wada-surface);
-  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+  background: var(--chrome-surface);
+  color: var(--chrome-accent);
+  border: 1.5px solid var(--chrome-accent);
+  border-radius: var(--radius-sm);
 }
 
 .hud-pill {
@@ -189,9 +201,9 @@ button.wada-btn.active:hover:not(:disabled) {
   font-size: 11px;
   font-weight: 600;
   padding: 4px 9px;
-  background: rgba(253, 248, 248, 0.92);
-  color: var(--wada-ink);
-  border: 1.5px solid var(--wada-border);
+  background: color-mix(in srgb, var(--chrome-surface) 92%, transparent);
+  color: var(--chrome-ink);
+  border: 1.5px solid var(--chrome-border);
   border-radius: var(--radius-sm);
   backdrop-filter: blur(4px);
 }
@@ -200,54 +212,36 @@ button.wada-btn.active:hover:not(:disabled) {
   color: var(--z-accent-ink);
   border-color: var(--z-accent);
 }
-.hud-currency {
-  border-color: var(--wada-accent);
-  color: var(--wada-accent);
-}
 .hud-mode-pill {
-  background: rgba(18, 11, 11, 0.82);
-  color: var(--wada-surface);
-  border-color: rgba(255, 255, 255, 0.25);
+  background: color-mix(in srgb, var(--chrome-canvas) 88%, transparent);
+  color: var(--chrome-ink);
+  border-color: var(--chrome-border);
 }
 
-/* Floating Phased Status Sprite Cards */
+/* Diegetic-Only 6 Phased Status Icons (zero text labels on viewport) */
+.diegetic-strip {
+  gap: 6px;
+}
 .phased-icon-card {
+  width: 34px;
+  height: 34px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  background: rgba(253, 248, 248, 0.94);
-  color: var(--wada-ink);
-  border: 1.5px solid var(--wada-border);
+  justify-content: center;
+  background: color-mix(in srgb, var(--chrome-surface) 92%, transparent);
+  border: 1.5px solid var(--chrome-border);
   border-radius: var(--radius-sm);
   cursor: help;
-  transition: transform 120ms var(--ease-spring), border-color 140ms ease;
+  transition: transform 130ms var(--ease-spring), border-color 140ms ease;
 }
 .phased-icon-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--wada-accent);
+  transform: translateY(-2px) scale(1.06);
+  border-color: var(--chrome-accent);
 }
 .phased-icon-card svg {
   width: 22px;
   height: 22px;
-  flex-shrink: 0;
-}
-.phased-meta {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-}
-.phased-label {
-  font-size: 9px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--wada-muted);
-}
-.phased-tier {
-  font-size: 11px;
-  font-weight: 800;
-  font-family: var(--font-mono);
+  display: block;
 }
 
 /* Tabbed Command Deck */
@@ -286,7 +280,7 @@ button.wada-btn.active:hover:not(:disabled) {
   background: var(--z-bg);
   color: var(--z-ink);
   border-color: var(--z-border-strong);
-  box-shadow: inset 0 3px 0 var(--wada-accent);
+  box-shadow: inset 0 3px 0 var(--chrome-accent);
 }
 .deck-tab-spacer {
   flex: 1;
@@ -313,7 +307,6 @@ button.wada-btn.active:hover:not(:disabled) {
   display: block;
 }
 
-/* Cards & Controls inside Command Deck */
 .section-head {
   display: flex;
   align-items: center;
@@ -340,6 +333,7 @@ button.wada-btn.active:hover:not(:disabled) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 10px;
+  margin-bottom: 14px;
 }
 
 .poi-card {
@@ -356,13 +350,17 @@ button.wada-btn.active:hover:not(:disabled) {
   border-color: var(--z-accent);
   transform: translateY(-1px);
 }
-.poi-card.landmark-card {
-  border-color: var(--wada-accent);
-  box-shadow: inset 3px 0 0 var(--wada-accent);
+.poi-card.exit-fork-card {
+  border-color: var(--chrome-accent);
+  box-shadow: inset 3px 0 0 var(--chrome-accent);
 }
-.poi-card.checkpoint-card {
-  border-color: var(--wada-accent-2);
-  box-shadow: inset 3px 0 0 var(--wada-accent-2);
+.poi-card.exit-civ-card {
+  border-color: var(--chrome-accent-2);
+  box-shadow: inset 3px 0 0 var(--chrome-accent-2);
+}
+.poi-card.landmark-card {
+  border-color: var(--chrome-danger);
+  box-shadow: inset 3px 0 0 var(--chrome-danger);
 }
 
 .poi-title {
@@ -417,7 +415,7 @@ button.wada-btn.active:hover:not(:disabled) {
 /* Barter & Cargo Grids */
 .barter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: 12px;
 }
 .barter-col {
@@ -452,8 +450,8 @@ button.wada-btn.active:hover:not(:disabled) {
   font-size: 12px;
 }
 .item-row.selected {
-  border-color: var(--wada-accent);
-  box-shadow: inset 3px 0 0 var(--wada-accent);
+  border-color: var(--chrome-accent-2);
+  box-shadow: inset 3px 0 0 var(--chrome-accent-2);
 }
 .item-cell {
   display: flex;
@@ -476,13 +474,13 @@ button.wada-btn.active:hover:not(:disabled) {
   color: var(--z-accent);
 }
 
-/* Cargo & Gear Tab Layout (Player Paper-Doll + Equipped Slots + Go-Bag/Trunk) */
+/* Cargo & 8-Slot Equipment Paper-Doll */
 .cargo-gear-layout {
   display: grid;
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 330px 1fr;
   gap: 14px;
 }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .cargo-gear-layout { grid-template-columns: 1fr; }
 }
 .paperdoll-card {
@@ -496,8 +494,8 @@ button.wada-btn.active:hover:not(:disabled) {
   gap: 10px;
 }
 .paperdoll-stage {
-  width: 132px;
-  height: 132px;
+  width: 126px;
+  height: 126px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -505,28 +503,35 @@ button.wada-btn.active:hover:not(:disabled) {
   border: 1.5px solid var(--z-border);
   border-radius: var(--radius-md);
 }
+.gear-bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
 .gear-slot-list {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .gear-slot-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   background: var(--z-elevated);
   border: 1px solid var(--z-border);
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 /* Rig & Status Grid */
 .rig-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: 12px;
 }
 .stat-card {
@@ -537,6 +542,17 @@ button.wada-btn.active:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.rig-thumb-box {
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--z-inset);
+  border-radius: 4px;
+  border: 1px solid var(--z-border);
+  padding: 4px;
 }
 .meter-row {
   display: flex;
@@ -561,26 +577,75 @@ button.wada-btn.active:hover:not(:disabled) {
   transition: width 220ms ease;
 }
 
-.ch3-chip {
+.wound-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
   font-size: 11px;
   font-family: var(--font-mono);
-  background: rgba(175, 22, 0, 0.14);
+  background: color-mix(in srgb, var(--tier-breaking) 16%, transparent);
   border: 1.5px solid var(--tier-breaking);
   border-radius: var(--radius-sm);
 }
-.ch3-chip.treated {
-  background: rgba(44, 95, 71, 0.15);
+.wound-chip.treated {
+  background: color-mix(in srgb, var(--tier-clear) 16%, transparent);
   border-color: var(--tier-clear);
+}
+
+/* Deck-Integrated Combat Arena */
+.raid-arena {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--z-surface);
+  border: 1.5px solid var(--z-border-strong);
+  border-radius: var(--radius-md);
+  margin-bottom: 10px;
+}
+.raid-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 10px;
+}
+.combatant-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px;
+  background: var(--z-elevated);
+  border: 1.5px solid var(--z-border);
+  border-radius: var(--radius-sm);
+  min-width: 112px;
+  cursor: pointer;
+}
+.combatant-card.targeted {
+  border-color: var(--chrome-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chrome-danger) 35%, transparent);
+}
+.combatant-card.downed {
+  opacity: 0.45;
+  cursor: default;
+}
+.raid-vs {
+  font-family: var(--font-mono);
+  font-weight: 900;
+  font-size: 13px;
+  padding: 4px 8px;
+  background: var(--chrome-danger);
+  color: #ffffff;
+  border-radius: 3px;
 }
 
 /* Factions & Log Tab */
 .factions-log-grid {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 330px 1fr;
   gap: 14px;
 }
 @media (max-width: 820px) {
@@ -606,7 +671,7 @@ button.wada-btn.active:hover:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 260px;
+  max-height: 240px;
   overflow-y: auto;
 }
 .log-entry {
@@ -627,11 +692,11 @@ button.wada-btn.active:hover:not(:disabled) {
   margin-right: 6px;
 }
 
-/* Modals (ChromaForge Wada #95 crisp framing) */
+/* Modals (Save & Capture only — Combat lives in Command Deck) */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(12, 10, 10, 0.72);
+  background: rgba(8, 11, 12, 0.74);
   display: none;
   align-items: center;
   justify-content: center;
@@ -642,27 +707,25 @@ button.wada-btn.active:hover:not(:disabled) {
   display: flex;
 }
 .modal-box {
-  background: var(--wada-surface);
-  color: var(--wada-ink);
-  border: 2px solid var(--wada-ink);
+  background: var(--chrome-surface);
+  color: var(--chrome-ink);
+  border: 2px solid var(--chrome-border);
   border-radius: var(--radius-md);
-  width: min(680px, 96vw);
+  width: min(640px, 96vw);
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
 }
-.modal-box.modal-wide {
-  width: min(880px, 96vw);
-}
 .modal-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background: var(--wada-ink);
-  color: var(--wada-surface);
+  background: var(--chrome-canvas);
+  color: var(--chrome-ink);
+  border-bottom: 1.5px solid var(--chrome-border);
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -676,55 +739,6 @@ button.wada-btn.active:hover:not(:disabled) {
   gap: 12px;
 }
 
-/* 2D Layered Sprite Raid Arena inside Raid Modal */
-.raid-arena {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  background: var(--z-surface);
-  color: var(--z-ink);
-  border: 1.5px solid var(--z-border-strong);
-  border-radius: var(--radius-md);
-}
-.raid-side {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 10px;
-}
-.combatant-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px;
-  background: var(--z-elevated);
-  border: 1.5px solid var(--z-border);
-  border-radius: var(--radius-sm);
-  min-width: 112px;
-  cursor: pointer;
-}
-.combatant-card.targeted {
-  border-color: var(--wada-accent);
-  box-shadow: 0 0 0 2px rgba(175, 22, 0, 0.25);
-}
-.combatant-card.downed {
-  opacity: 0.45;
-  cursor: default;
-}
-.raid-vs {
-  font-family: var(--font-mono);
-  font-weight: 900;
-  font-size: 14px;
-  padding: 4px 8px;
-  background: var(--wada-accent);
-  color: #ffffff;
-  border-radius: 3px;
-}
-
 /* Tooltip Portal */
 #tooltip-portal {
   position: fixed;
@@ -732,14 +746,14 @@ button.wada-btn.active:hover:not(:disabled) {
   pointer-events: none;
   display: none;
   max-width: 280px;
-  background: var(--wada-ink);
-  color: var(--wada-surface);
-  border: 1.5px solid var(--wada-accent);
+  background: var(--chrome-canvas);
+  color: var(--chrome-ink);
+  border: 1.5px solid var(--chrome-accent);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   font-size: 12px;
   line-height: 1.35;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.46);
 }
 #tooltip-portal.visible {
   display: block;
@@ -748,6 +762,6 @@ button.wada-btn.active:hover:not(:disabled) {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #f3a668;
+  color: var(--chrome-accent);
   margin-bottom: 4px;
 }

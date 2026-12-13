@@ -1,32 +1,33 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sledline — Road-Survival Sim</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231b232a'/%3E%3Cpath d='M5 22 L27 22' stroke='%23c95126' stroke-width='3'/%3E%3Ccircle cx='11' cy='21' r='4' fill='%23eef8fc' stroke='%231b232a' stroke-width='1.5'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23eef8fc' stroke='%231b232a' stroke-width='1.5'/%3E%3Cpath d='M9 17 L14 10 L23 12 L24 17 Z' fill='%237eb2cc'/%3E%3C/svg%3E">
+<title>MyLongDrive</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23101718'/%3E%3Cpath d='M5 22 L27 22' stroke='%233fa396' stroke-width='3'/%3E%3Ccircle cx='11' cy='21' r='4' fill='%23e7efef' stroke='%23101718' stroke-width='1.5'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23e7efef' stroke='%23101718' stroke-width='1.5'/%3E%3Cpath d='M9 17 L14 10 L23 12 L24 17 Z' fill='%23c98b4b'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
 <div id="app">
-  <!-- Full-Width Stage Viewport with Floating Essential HUD -->
+  <!-- Full-Width Viewport: On-road encounters OR zoomed-out stop/trunk overview -->
   <section id="viewport-panel">
     <canvas id="cruise-canvas"></canvas>
     <div id="vignette-stage"></div>
 
-    <!-- Floating Top-Left: Sledline Title + Zone + Clock -->
+    <!-- Floating Top-Left: Working Title + Location + Clock + Weather -->
     <div class="hud-float hud-top-left">
-      <span class="hud-brand">SLEDLINE</span>
-      <span class="hud-pill hud-zone-pill" id="hud-zone">Listsal · Area 1/7</span>
+      <span class="hud-brand">MYLONGDRIVE</span>
+      <span class="hud-pill hud-zone-pill" id="hud-zone">Listsal · Mile 1</span>
       <span class="hud-pill" id="hud-clock">Day 1 · 08:00</span>
       <span class="hud-pill" id="viewport-weather">Driving Sleet</span>
     </div>
 
-    <!-- Floating Top-Right: Currencies + Quick Mask + Save -->
+    <!-- Floating Top-Right: Settlement Credit + Dev Gallery (--dev) + Theme Toggle + Save -->
     <div class="hud-float hud-top-right">
-      <span class="hud-pill hud-currency" id="hud-currencies" title="Used inside Skardgrind Gate">Chits: 25 · Tags: 0</span>
-      <button id="btn-toggle-mask" class="wada-btn btn-sm" title="Toggle Stitched Road Mask">Mask: OFF</button>
-      <button id="btn-open-save" class="wada-btn btn-sm">Save / New</button>
+      <span class="hud-pill" id="hud-settlement-pts" style="display:none;"></span>
+      <a id="btn-dev-gallery" href="./dev_gallery.html" target="_blank" class="hud-pill" style="display:none; text-decoration:none; border-color:var(--chrome-accent); color:var(--chrome-accent);">Dev Gallery</a>
+      <button id="btn-toggle-theme" class="chrome-btn btn-sm" title="Switch Dark / Light mode">Dark</button>
+      <button id="btn-open-save" class="chrome-btn btn-sm">Save / New</button>
     </div>
 
     <!-- Floating Bottom-Left: Active Rig / Mode Badge -->
@@ -34,11 +35,11 @@
       <span class="hud-pill hud-mode-pill" id="viewport-badge">CRUISE · Delivery Moped</span>
     </div>
 
-    <!-- Floating Bottom-Right: 6 Phased Status Sprite Icons -->
-    <div class="hud-float hud-bot-right" id="status-strip"></div>
+    <!-- Floating Bottom-Right: Diegetic-Only 6 Phased Status Icons (zero text labels; hover for details) -->
+    <div class="hud-float hud-bot-right diegetic-strip" id="status-strip"></div>
   </section>
 
-  <!-- Tabbed Command Deck (Everything else: Movement/Stop, Cargo/Gear, Rig/Stats, Factions/Log) -->
+  <!-- Tabbed Command Deck: Movement/Stops/Combat, Cargo/Equipment, Rig/Status, Factions/Log -->
   <main id="command-deck">
     <nav class="deck-tabs" id="deck-tabs">
       <button class="deck-tab active" data-deck-tab="road" id="tab-btn-road">Road &amp; Stops</button>
@@ -75,29 +76,18 @@
   </main>
 </div>
 
-<!-- Ratio-Locked 1v1 Raid Modal (with 2D Layered Sprite Arena) -->
-<div class="modal-backdrop" id="raid-modal">
-  <div class="modal-box modal-wide">
-    <div class="modal-header">
-      <span id="raid-modal-title">Ratio-Locked Raid Encounter</span>
-      <button id="btn-close-raid" class="wada-btn btn-sm" disabled>In Combat</button>
-    </div>
-    <div class="modal-body" id="raid-modal-body"></div>
-  </div>
-</div>
-
 <!-- Save / Export / Import / New Run Modal -->
 <div class="modal-backdrop" id="save-modal">
   <div class="modal-box">
     <div class="modal-header">
       <span>Save / Export / Import State JSON</span>
-      <button id="btn-close-save" class="wada-btn btn-sm">Close</button>
+      <button id="btn-close-save" class="chrome-btn btn-sm">Close</button>
     </div>
     <div class="modal-body" id="save-modal-body"></div>
   </div>
 </div>
 
-<!-- Capture Outcome Modal (City Jail / Raider Nest) -->
+<!-- Capture Outcome Modal (City Jail / Raider Camp) -->
 <div class="modal-backdrop" id="capture-modal">
   <div class="modal-box" style="width:min(540px, 95vw);">
     <div class="modal-header">

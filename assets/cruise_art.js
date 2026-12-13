@@ -44,9 +44,9 @@ export class CruiseRenderer {
     this.lastTime = ts;
 
     const {
-      zoneId = "frosted_over",
+      zoneId = "permafrost",
       palette,
-      timeTicks = 8,
+      timeMinutes = 480,
       moving = true,
       chassisId = "delivery_moped",
       integrityRatio = 1,
@@ -62,11 +62,10 @@ export class CruiseRenderer {
     const speed = moving ? baseSpeed : 0;
     this.worldDist += speed * dt;
 
-    // Smooth camera pan: center (0) -> shifted left (1) when convoy/event slides in
     const targetPan = convoyPresent ? 1 : 0;
     this.cameraPan += (targetPan - this.cameraPan) * Math.min(1, dt * 5.2);
 
-    const hour = timeTicks % 24;
+    const hour = Math.floor((timeMinutes % 1440) / 60);
     const isNight = hour < 6 || hour >= 19;
 
     // 1. Sky gradient
@@ -211,13 +210,23 @@ export class CruiseRenderer {
       this.drawConvoyTruck(ctx, convoyX, convoyY, isNight, palette);
     }
 
-    // 9. Weather particles (Valkavarde anomalous motes drift upward)
-    const upDir = zoneId === "alien_frontier" ? -1 : 1;
+    // 9. Weather particles (Frontier motes drift upward; Storm draws angled rain streaks)
+    const upDir = zoneId === "frontier" ? -1 : 1;
+    const isStorm = zoneId === "storm";
     ctx.fillStyle = palette.particle;
+    ctx.strokeStyle = palette.particle;
+    ctx.lineWidth = 1.4;
     for (const p of this.particles) {
-      p.x = wrap(p.x + p.vx * (moving ? 1.4 : 0.5) * dt, 1);
-      p.y = wrap(p.y + p.vy * upDir * dt, 1);
-      ctx.fillRect(p.x * w, p.y * h, p.s, p.s);
+      p.x = wrap(p.x + p.vx * (isStorm ? 2.4 : moving ? 1.4 : 0.5) * dt, 1);
+      p.y = wrap(p.y + p.vy * (isStorm ? 2.8 : 1) * upDir * dt, 1);
+      if (isStorm) {
+        ctx.beginPath();
+        ctx.moveTo(p.x * w, p.y * h);
+        ctx.lineTo(p.x * w - 6, p.y * h + 11);
+        ctx.stroke();
+      } else {
+        ctx.fillRect(p.x * w, p.y * h, p.s, p.s);
+      }
     }
   }
 
@@ -255,8 +264,7 @@ export class CruiseRenderer {
     ctx.fillStyle = palette.mid;
 
     for (let x = -offset - span; x < w + span; x += span) {
-      if (zoneId === "frosted_over") {
-        // Layered snow-laden pines
+      if (zoneId === "permafrost") {
         ctx.beginPath();
         ctx.moveTo(x, py);
         ctx.lineTo(x + 15, py - 48);
@@ -269,7 +277,7 @@ export class CruiseRenderer {
         ctx.lineTo(x + 21, py - 28);
         ctx.fill();
         ctx.fillStyle = palette.mid;
-      } else if (zoneId === "fungal_overgrowth") {
+      } else if (zoneId === "mycelium_forest") {
         ctx.fillRect(x + 12, py - 34, 8, 34);
         ctx.beginPath();
         ctx.ellipse(x + 16, py - 34, 24, 10, 0, Math.PI, 0);
@@ -280,7 +288,7 @@ export class CruiseRenderer {
         ctx.arc(x + 22, py - 36, 1.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = palette.mid;
-      } else if (zoneId === "infested_ruins") {
+      } else if (zoneId === "urban_ruins") {
         ctx.fillRect(x, py - 44, 26, 44);
         ctx.fillRect(x + 28, py - 28, 16, 28);
         ctx.fillStyle = palette.road;
@@ -288,17 +296,15 @@ export class CruiseRenderer {
         ctx.fillRect(x + 15, py - 36, 6, 7);
         ctx.fillRect(x + 5, py - 22, 6, 7);
         ctx.fillStyle = palette.mid;
-      } else if (zoneId === "cultist_territories") {
+      } else if (zoneId === "storm") {
+        // Bent wind-whipped pines + flooded culvert marker
         ctx.beginPath();
-        ctx.moveTo(x + 4, py);
-        ctx.lineTo(x + 16, py - 40);
-        ctx.lineTo(x + 28, py);
+        ctx.moveTo(x + 8, py);
+        ctx.lineTo(x + 18, py - 42);
+        ctx.lineTo(x + 32, py);
         ctx.fill();
-        ctx.fillRect(x + 34, py - 32, 3, 32);
-        ctx.fillStyle = palette.stripe;
-        ctx.fillRect(x + 29, py - 28, 13, 2.5);
-        ctx.fillStyle = palette.mid;
-      } else if (zoneId === "alien_frontier") {
+        ctx.fillRect(x + 42, py - 18, 4, 18);
+      } else if (zoneId === "frontier") {
         ctx.fillRect(x + 12, py - 32, 10, 20);
         ctx.fillStyle = palette.stripe;
         ctx.beginPath();
@@ -308,13 +314,8 @@ export class CruiseRenderer {
         ctx.closePath();
         ctx.fill();
         ctx.fillStyle = palette.mid;
-      } else if (zoneId === "alien_occupation") {
-        ctx.fillRect(x + 10, py - 50, 9, 50);
-        ctx.fillStyle = palette.stripe;
-        ctx.fillRect(x + 7, py - 47, 15, 4);
-        ctx.fillStyle = palette.mid;
       } else {
-        // Drogue Basin cactus / sandstone hoodoo
+        // Drought sandstone hoodoo / scrub
         ctx.fillRect(x + 10, py - 36, 8, 36);
         ctx.fillRect(x + 2, py - 25, 10, 5);
         ctx.fillRect(x + 2, py - 33, 5, 10);
@@ -405,10 +406,16 @@ export class CruiseRenderer {
       ctx.stroke();
     }
 
-    // Torso coat
-    ctx.fillStyle = "#6e5a46";
+    // Torso coat (Rain Jacket or basic shirt + optional Chest Plate)
+    const slots = gear?.slots || {};
+    const hasRain = slots.over === "rain_jacket";
+    const hasPlate = gear?.armor === "shield_plate" || slots.over === "shield_plate";
+    const hasHelmet = slots.head === "moped_helmet" || slots.upper_face === "moped_helmet";
+    const hasMask = Boolean(gear?.mask || slots.lower_face === "cloth_mask");
+
+    ctx.fillStyle = hasRain ? "#3fa396" : "#6e5a46";
     ctx.fillRect(-5, -22, 12, 17);
-    if (gear.armor === "shield_plate") {
+    if (hasPlate) {
       ctx.fillStyle = "#5e6b73";
       ctx.fillRect(-3, -20, 9, 12);
       ctx.strokeStyle = "#d9dfe3";
@@ -425,30 +432,35 @@ export class CruiseRenderer {
     }
 
     // Arm reaching forward to handlebars
-    ctx.strokeStyle = "#6e5a46";
+    ctx.strokeStyle = hasRain ? "#3fa396" : "#6e5a46";
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(4, -18);
     ctx.lineTo(15, -14);
     ctx.stroke();
 
-    // Head + Cap
+    // Head + Visored Moped Helmet or Cap
     ctx.fillStyle = "#d7b190";
     ctx.beginPath();
     ctx.arc(2, -29, 6.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#3a454d";
+    ctx.fillStyle = hasHelmet ? "#31383d" : "#3a454d";
     ctx.beginPath();
-    ctx.arc(2, -31, 6.8, Math.PI, 0);
+    ctx.arc(2, -30, 7.2, Math.PI, 0);
     ctx.fill();
-    ctx.fillRect(-3, -32, 13, 2.5);
+    if (hasHelmet) {
+      ctx.fillStyle = "#7eb2cc";
+      ctx.fillRect(3, -32, 6.5, 4);
+    } else {
+      ctx.fillRect(-3, -32, 13, 2.5);
+    }
 
-    // Live Road Mask layer over lower face
-    if (gear.mask) {
-      ctx.fillStyle = "#4a1e24";
+    // Live Road Bandana / Mask layer over lower face
+    if (hasMask) {
+      ctx.fillStyle = "#c4452d";
       ctx.fillRect(-1, -28, 9.5, 5.5);
-      ctx.fillStyle = "#bfa87a";
-      ctx.fillRect(4, -26.5, 3, 2.5);
+      ctx.fillStyle = "#f0e7d8";
+      ctx.fillRect(4, -26.5, 3, 2);
     }
     ctx.restore();
   }

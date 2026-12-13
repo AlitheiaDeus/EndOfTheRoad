@@ -12,7 +12,7 @@ export const VEHICLES = {
     max_integrity: 50,
     max_fuel: 0,
     price: 0,
-    desc: "Fallback pedal frame. Exposed to cold, spores, and sun; zero fuel needed, heavy exertion."
+    desc: "Fallback pedal frame if your ride is wrecked. Exposed to weather; zero fuel needed, heavy effort."
   },
   delivery_moped: {
     id: "delivery_moped",
@@ -20,14 +20,14 @@ export const VEHICLES = {
     tier: 2,
     fuel_per_area: 6,
     travel_exertion: 2,
-    weather_protection: 0.45,
+    weather_protection: 0.35,
     is_live_in_shelter: false,
-    passenger_slots: 5,
-    trunk_slots: 8,
+    passenger_slots: 4,
+    trunk_slots: 5,
     max_integrity: 100,
-    max_fuel: 80,
+    max_fuel: 70,
     price: 120,
-    desc: "Canvas-canopy courier rig. Nimble and frugal, but cannot be lived in overnight."
+    desc: "Courier moped with rear delivery box. Nimble and frugal, but exposed overnight."
   },
   live_in_rv: {
     id: "live_in_rv",
@@ -64,6 +64,6 @@ export const MOUNTS = {
     id: "cabin_galley_toilet",
     name: "Cabin Galley & Toilet",
     price: 85,
-    desc: "Instant zero-penalty internal bladder relief and +5 bonus Fortitude on RV sleep."
+    desc: "Instant zero-penalty internal bladder relief and +5 bonus Morale on RV sleep."
   }
 };

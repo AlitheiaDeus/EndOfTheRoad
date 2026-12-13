@@ -1,20 +1,20 @@
 import { CONFIG } from "../config.js";
 import { VEHICLES } from "../data/vehicles.js";
 import { ITEMS } from "../data/items.js";
-import { FACTIONS, ZONES } from "../data/zones.js";
+import { FACTIONS, HOSTILITY_TIERS, ZONES } from "../data/zones.js";
 import { STOP_ARCHETYPES, CHECKPOINT } from "../data/stops.js";
 import { pushLog } from "./state.js";
 import {
   addCh2Source,
   addCh3Condition,
   addCh4Delta,
-  advanceTicks,
+  advanceMinutes,
   effectiveCh1Max,
   getTotalSkillPenalty,
   recomputeCh2,
   spendCh1
 } from "./channels.js";
-import { damageVehicle, useItem } from "./cargo_barter.js";
+import { damageVehicle, getEffectiveGoBagSlots, getEquipmentBonuses, syncMaskFlag, useItem } from "./cargo_barter.js";
 
 export function startRaid(state, opts = {}) {
   if (!state.active_stop) return { ok: false, msg: "Must be pulled up at a stop." };
@@ -26,21 +26,15 @@ export function startRaid(state, opts = {}) {
   const def = isCp ? CHECKPOINT : STOP_ARCHETYPES[stop.stop_id];
   const z = ZONES[state.world_state.current_zone];
   const hireConvoy = Boolean(opts.hireConvoy);
-  const convoyCost = opts.convoyCost ?? 18;
+  // Outside civilization, convoy allies work strictly for a loot share (no coins!)
 
-  if (hireConvoy) {
-    if (state.currencies.kiln_marks < convoyCost) {
-      return { ok: false, msg: `Hiring a raiding convoy requires ${convoyCost} Chits.` };
-    }
-    state.currencies.kiln_marks -= convoyCost;
-  }
-
+  const scale = (HOSTILITY_TIERS[state.world_state.hostility] || HOSTILITY_TIERS.calm).enemy_scale;
   const enemies = (def.defenders || []).map((d, idx) => ({
     id: `e_${idx}`,
     name: d.name,
-    hp: d.hp,
-    max_hp: d.hp,
-    atk: d.atk,
+    hp: Math.round(d.hp * scale),
+    max_hp: Math.round(d.hp * scale),
+    atk: Math.max(5, Math.round(d.atk * scale)),
     def: d.def,
     status: "active"
   }));
@@ -48,10 +42,10 @@ export function startRaid(state, opts = {}) {
   if (z?.loud_raid_reinforcement && !isCp) {
     enemies.push({
       id: `e_${enemies.length}`,
-      name: "Ruin Shambler (Drawn by Noise)",
-      hp: 36,
-      max_hp: 36,
-      atk: 10,
+      name: "Z-Virus Infected (Drawn by Noise)",
+      hp: Math.round(36 * scale),
+      max_hp: Math.round(36 * scale),
+      atk: Math.round(10 * scale),
       def: 2,
       status: "active"
     });
@@ -68,7 +62,7 @@ export function startRaid(state, opts = {}) {
   const ch3SkillPen = getTotalSkillPenalty(state);
   const maxPlayerHp = Math.max(40, 80 - ch3SkillPen * 2);
 
-  advanceTicks(state, CONFIG.TICKS_PER_RAID);
+  advanceMinutes(state, CONFIG.MIN_RAID);
 
   state.active_raid = {
     stop_id: stop.stop_id,
@@ -97,7 +91,7 @@ export function startRaid(state, opts = {}) {
 
   pushLog(
     state,
-    `Initiated raid at ${stop.name} (${enemies.length} vs ${1 + allies.length} -> ${manualRoundsTotal} manual rounds, +${CONFIG.TICKS_PER_RAID} ticks).`,
+    `Initiated raid at ${stop.name} (${enemies.length} vs ${1 + allies.length}, ${CONFIG.MIN_RAID} min).`,
     "warn"
   );
   return { ok: true, raid: state.active_raid };
@@ -148,8 +142,8 @@ export function startDefensiveRaid(state, opts = {}) {
   const ch3SkillPen = getTotalSkillPenalty(state);
   const maxPlayerHp = Math.max(40, 80 - ch3SkillPen * 2);
 
-  if (!opts.skipTicks) {
-    advanceTicks(state, CONFIG.TICKS_PER_RAID);
+  if (!opts.skipMinutes && !opts.skipTicks) {
+    advanceMinutes(state, CONFIG.MIN_RAID);
   }
 
   state.active_raid = {
@@ -275,6 +269,7 @@ export function resolveRaidVictory(state) {
   const basePool = [...(def?.loot || ["scrap_metal", "ration_pack", "ammo_box"])];
   const survivingAllies = raid.allies.filter((a) => a.status === "active").length;
   const veh = VEHICLES[state.vehicle_state.chassis_id];
+  const maxBag = getEffectiveGoBagSlots(state);
   const awarded = [];
 
   if (!raid.convoy_hired || raid.betrayed) {
@@ -282,27 +277,26 @@ export function resolveRaidVictory(state) {
       awarded.push(basePool[i % basePool.length]);
     }
   } else {
-    state.currencies.kiln_marks += raid.convoy_payout_marks;
     const shareRatio = 1 / (1 + survivingAllies);
     const itemCount = Math.max(1, Math.round(3 * shareRatio));
     for (let i = 0; i < itemCount; i++) {
       awarded.push(basePool[i % basePool.length]);
     }
     raid.combat_log.unshift(
-      `Convoy payout: +${raid.convoy_payout_marks} Chits. Surviving allies: ${survivingAllies}/${raid.convoy_initial_allies} -> your loot share: ${Math.round(shareRatio * 100)}% (${itemCount} items).`
+      `Convoy loot split: ${survivingAllies}/${raid.convoy_initial_allies} allies survived -> your share: ${Math.round(shareRatio * 100)}% (${itemCount} item${itemCount > 1 ? "s" : ""}).`
     );
   }
 
   if (raid.is_offensive && state.active_stop && state.active_stop.stop_id === raid.stop_id) {
     state.active_stop.raided = true;
     const poi = state.current_area?.pois?.find((p) => p.uid === state.active_stop.uid);
-    if (poi && poi.kind !== "checkpoint") {
+    if (poi && poi.kind !== "border_checkpoint") {
       poi.visited_state = { ...state.active_stop, stock: [...(state.active_stop.stock || [])] };
     }
   }
 
   for (const id of awarded) {
-    if (state.player_state.inventory.passenger_go_bag.length < veh.passenger_slots) {
+    if (state.player_state.inventory.passenger_go_bag.length < maxBag) {
       state.player_state.inventory.passenger_go_bag.push(id);
     } else if (state.player_state.inventory.vehicle_trunk.length < veh.trunk_slots) {
       state.player_state.inventory.vehicle_trunk.push(id);
@@ -352,12 +346,16 @@ export function resolveRaidCapture(state, reason) {
   state.player_state.reputation[raid.faction] =
     (state.player_state.reputation[raid.faction] || 0) - 10;
 
-  const isCity = raid.faction === "checkpoint_union" || raid.faction === "frontier_folk";
+  const isCity =
+    Boolean(state.world_state.settlement?.has_cops_and_jail) ||
+    raid.faction === "checkpoint_union";
+  const fId = raid.faction;
   state.pending_capture = {
     type: isCity ? "city_jail" : "raider_nest",
     location: raid.stop_name,
+    faction: fId,
     reason,
-    fine_marks: Math.min(state.currencies.kiln_marks, 18)
+    fine_points: Math.min(state.faction_points?.[fId] || 0, 18)
   };
   addCh4Delta(state, -12);
   pushLog(
@@ -391,23 +389,27 @@ export function resolveCaptureOutcome(state, choice = "work_off") {
   const cap = state.pending_capture;
   if (!cap) return { ok: false };
   if (cap.type === "city_jail") {
-    if (choice === "pay_fine" && state.currencies.kiln_marks >= 18) {
-      state.currencies.kiln_marks -= 18;
-      advanceTicks(state, 4, { sheltered: true });
-      pushLog(state, "Paid 18 Marks bail and walked out of City Jail.", "warn");
+    const fId = cap.faction || "checkpoint_union";
+    const pts = state.faction_points?.[fId] || 0;
+    if (choice === "pay_fine" && pts >= 18) {
+      state.faction_points[fId] = pts - 18;
+      advanceMinutes(state, 180, { sheltered: true });
+      pushLog(state, "Posted 18 Faction credit bail and walked out of City Jail (3h).", "warn");
     } else {
       spendCh1(state, 24);
-      advanceTicks(state, 8, { sheltered: true });
-      state.currencies.kiln_marks = Math.max(0, state.currencies.kiln_marks - cap.fine_marks);
-      pushLog(state, "Worked off damages in City Jail labor gang (+8 ticks).", "warn");
+      advanceMinutes(state, 360, { sheltered: true });
+      if (state.faction_points && state.faction_points[fId] !== undefined) {
+        state.faction_points[fId] = Math.max(0, state.faction_points[fId] - (cap.fine_points || 0));
+      }
+      pushLog(state, "Worked off damages in City Jail labor gang (6h).", "warn");
     }
   } else {
     const lost = state.player_state.inventory.vehicle_trunk.splice(0, 2);
     spendCh1(state, 18);
-    advanceTicks(state, 6);
+    advanceMinutes(state, 240);
     pushLog(
       state,
-      `Escaped the Raider Nest battered (lost ${lost.length} trunk items, +6 ticks).`,
+      `Escaped the Raider Camp battered (lost ${lost.length} trunk items, 4h).`,
       "danger"
     );
   }
@@ -436,15 +438,13 @@ export function raidTurn(state, action, arg = null) {
   const ch1 = state.player_state.channels.ch1_exertion;
   const ch2Val = recomputeCh2(state);
   const ch4Val = state.player_state.channels.ch4_mental_fortitude.current;
-  const hasMachete =
-    state.player_state.equipped_gear?.weapon === "machete" ||
-    state.player_state.inventory.passenger_go_bag.includes("machete");
-  const hasArmor =
-    state.player_state.equipped_gear?.armor === "shield_plate" ||
-    state.player_state.inventory.passenger_go_bag.includes("shield_plate");
+  const eq = getEquipmentBonuses(state);
+  const meleeBonus = eq.melee_bonus || (state.player_state.inventory.passenger_go_bag.includes("machete") ? 6 : 0);
+  const armorBonus = eq.armor || 0;
+  const hasPlasmaShield = eq.plasma_shield || state.player_state.inventory.passenger_go_bag.includes("shield_plate");
   const skillPen = getTotalSkillPenalty(state);
   const ch2Penalty = Math.max(0, Math.floor((ch2Val - 35) / 15)) * (ch4Val >= 70 ? 0.65 : 1.0);
-  const atkBase = 13 + (hasMachete ? 6 : 0) - Math.round(skillPen * 0.5 + ch2Penalty);
+  const atkBase = 13 + meleeBonus - Math.round(skillPen * 0.5 + ch2Penalty);
 
   if (action === "strike") {
     const exhausted = ch1.current < 5;
@@ -505,7 +505,7 @@ export function raidTurn(state, action, arg = null) {
     return { ok: true };
   }
 
-  const rawEnemyDmg = Math.max(2, target.atk + Math.floor(Math.random() * 4) - (raid.player_guard ? 6 : 1) - (hasArmor ? 3 : 0));
+  const rawEnemyDmg = Math.max(2, target.atk + Math.floor(Math.random() * 4) - (raid.player_guard ? 6 : 1) - armorBonus);
   const enemyDmg = raid.player_guard ? Math.max(1, Math.floor(rawEnemyDmg * 0.45)) : rawEnemyDmg;
   raid.player_guard = false;
   raid.player_hp = Math.max(0, raid.player_hp - enemyDmg);
@@ -513,7 +513,7 @@ export function raidTurn(state, action, arg = null) {
 
   const z = ZONES[state.world_state.current_zone];
   if (z?.patrol_torch_damage && enemyDmg >= 12) {
-    const hullScorch = hasArmor ? 4 : 8;
+    const hullScorch = hasPlasmaShield ? 4 : 8;
     damageVehicle(state, hullScorch, "hostile plasma crossfire");
     raid.combat_log.unshift(`Enemy plasma fire scorched your parked rig (-${hullScorch} Integrity).`);
   }
@@ -523,9 +523,13 @@ export function raidTurn(state, action, arg = null) {
     newWound = addCh3Condition(state, "deep_laceration");
   }
   if (state.player_state.equipped_mask && enemyDmg >= 13 && Math.random() < 0.2) {
-    state.player_state.equipped_mask = false;
+    if (state.player_state.equipment?.slots?.lower_face === "cloth_mask") {
+      state.player_state.equipment.slots.lower_face = null;
+      state.player_state.inventory.passenger_go_bag.push("cloth_mask");
+    }
+    syncMaskFlag(state);
     raid.unmasked = true;
-    raid.combat_log.unshift("Grapple tore your Road Mask loose! Identity exposed!");
+    raid.combat_log.unshift("Grapple tore your bandana loose! Identity exposed!");
   }
 
   raid.combat_log.unshift(

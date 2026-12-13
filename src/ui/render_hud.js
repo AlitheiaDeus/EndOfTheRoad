@@ -2,9 +2,11 @@ import {
   TIER_COLORS,
   renderFactionIcon,
   renderItemIcon,
-  renderStatusIcon
+  renderStatusIcon,
+  renderUnitIcon
 } from "../../assets/icons.js";
 import { renderPlayerSprite, renderVehicleThumbSvg } from "../../assets/sprites.js";
+import { CONFIG } from "../config.js";
 import { DATA } from "../data/index.js";
 import { ENGINE } from "../engine/index.js";
 
@@ -29,101 +31,111 @@ export function hideTooltip() {
   document.getElementById("tooltip-portal")?.classList.remove("visible");
 }
 
+function fmtMinutes(m) {
+  const mins = Math.max(0, Math.round(m));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const r = mins % 60;
+    return r > 0 ? `${h}h ${r}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
+
 export function getStatusDescriptors(state) {
   const ch1 = state.player_state.channels.ch1_exertion;
   const effMax = ENGINE.effectiveCh1Max(state);
   const ch1Ratio = ch1.current / Math.max(1, effMax);
   const ch1Tier = ch1Ratio >= 0.65 ? "clear" : ch1Ratio >= 0.4 ? "strained" : ch1Ratio >= 0.2 ? "critical" : "breaking";
+  const ch1Word = ch1Tier === "clear" ? "Fresh" : ch1Tier === "strained" ? "Winded" : ch1Tier === "critical" ? "Drained" : "Spent";
 
   const ch2 = state.player_state.channels.ch2_acute_stress;
   const ch2Tier = ch2.value < 25 ? "clear" : ch2.value < 50 ? "strained" : ch2.value < 75 ? "critical" : "breaking";
+  const ch2Word = ch2Tier === "clear" ? "Calm" : ch2Tier === "strained" ? "Tense" : ch2Tier === "critical" ? "Strained" : "Overwhelmed";
 
   const ch3 = state.player_state.channels.ch3_bodily_toll;
   const untreated = ch3.filter((c) => !c.treated).length;
   const ch3Tier = ch3.length === 0 ? "clear" : untreated === 0 ? "strained" : untreated === 1 ? "critical" : "breaking";
+  const ch3Word = ch3.length === 0 ? "Uninjured" : untreated === 0 ? "Bandaged" : "Wounded";
 
   const ch4 = state.player_state.channels.ch4_mental_fortitude;
   const ch4Tier = ch4.current >= 70 ? "clear" : ch4.current >= 45 ? "strained" : ch4.current >= 25 ? "critical" : "breaking";
+  const ch4Word = ch4Tier === "clear" ? "Steady" : ch4Tier === "strained" ? "Worn" : ch4Tier === "critical" ? "Rattled" : "Breaking";
 
   const hyg = state.player_state.hygiene;
   const hygTier = hyg >= 65 ? "clear" : hyg >= 40 ? "strained" : hyg >= 22 ? "critical" : "breaking";
+  const hygWord = hygTier === "clear" ? "Clean" : hygTier === "strained" ? "Dusty" : hygTier === "critical" ? "Grimy" : "Contaminated";
 
   const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
   const intRatio = state.vehicle_state.integrity / Math.max(1, veh.max_integrity);
   const vehTier = intRatio >= 0.65 ? "clear" : intRatio >= 0.4 ? "strained" : intRatio >= 0.22 ? "critical" : "breaking";
+  const vehWord = vehTier === "clear" ? "Solid" : vehTier === "strained" ? "Rattling" : vehTier === "critical" ? "Battered" : "Crippled";
 
   return [
     {
       id: "ch1",
-      label: "Exertion",
       tier: ch1Tier,
-      readout: `${ch1.current}/${effMax}`,
       metrics: { ratio: ch1Ratio },
-      title: "Ch1 · Exertion Pool",
+      title: `Stamina · ${ch1Word}`,
       lines: [
-        `Current: ${ch1.current} / ${effMax} (Ceiling: ${ch1.current_max}/${ch1.base_max})`,
-        `Recovery Curve: ${ch1.curve_mode.toUpperCase()}`,
-        ch1.stim_buffer_ticks > 0 ? `Stim Buffer active: ${ch1.stim_buffer_ticks}t` : "Only sleep restores decayed ceiling."
+        `${renderUnitIcon("stamina")} ${ch1.current} / ${effMax} (Cap ${ch1.current_max}/${ch1.base_max})`,
+        `Recovery: ${ch1.curve_mode === "spring" ? "Quick rebound" : "Sluggish"}`,
+        (ch1.stim_buffer_minutes || 0) > 0
+          ? `Stim active: ${renderUnitIcon("time")} ${fmtMinutes(ch1.stim_buffer_minutes)}`
+          : "Sleep restores lost stamina ceiling."
       ]
     },
     {
       id: "ch2",
-      label: "Stress",
       tier: ch2Tier,
-      readout: `${ch2.value}%`,
       metrics: { value: ch2.value },
-      title: "Ch2 · Acute Stress",
+      title: `Stress · ${ch2Word}`,
       lines: [
-        `Pain ${ch2.sources.pain} · Temp ${ch2.sources.temperature} · Bladder ${Math.round(ch2.sources.bladder)}`,
-        `Breath ${ch2.sources.breath} · Shock ${ch2.sources.shock}`,
-        ch2.suppression_ticks > 0 ? `Painkiller suppressing -${ch2.suppression} (${ch2.suppression_ticks}t)` : "Severe stress (>=75) spills into Ch3 after 3t."
+        `Pressure: ${ch2.value}%`,
+        `Pain ${ch2.sources.pain} · Weather ${ch2.sources.temperature} · Bladder ${Math.round(ch2.sources.bladder)} · Shock ${ch2.sources.shock}`,
+        (ch2.suppression_minutes || 0) > 0
+          ? `Painkiller active (-${ch2.suppression} for ${fmtMinutes(ch2.suppression_minutes)})`
+          : "Prolonged high stress causes lasting injuries."
       ]
     },
     {
       id: "ch3",
-      label: "Toll",
       tier: ch3Tier,
-      readout: `${ch3.length}`,
       metrics: { count: ch3.length },
-      title: "Ch3 · Bodily Toll",
+      title: `Wounds & Illness · ${ch3Word}`,
       lines: ch3.length === 0
-        ? ["No active injury or illness tokens."]
-        : ch3.map((c) => `${c.name}: ${c.treated ? "TREATED" : "UNTREATED"} (${Math.ceil(c.ticks_remaining)}t)`)
+        ? ["No active injuries or illnesses."]
+        : ch3.map((c) => `${c.name}: ${c.treated ? "Treated" : "Untreated"} (${renderUnitIcon("time")} ${fmtMinutes(c.minutes_remaining)})`)
     },
     {
       id: "ch4",
-      label: "Fortitude",
       tier: ch4Tier,
-      readout: `${ch4.current}`,
       metrics: { value: ch4.current },
-      title: "Ch4 · Mental Fortitude",
+      title: `Morale · ${ch4Word}`,
       lines: [
-        `Resilience: ${ch4.current} / ${ch4.max}`,
-        ch4.current >= 70 ? "Steady: buffers 35% of Ch2 penalties." : ch4.current < 25 ? "Shaken: may miss raid auto-pause!" : "Holding steady."
+        `Composure: ${ch4.current} / ${ch4.max}`,
+        ch4.current >= 70 ? "High morale cushions physical stress." : ch4.current < 25 ? "Low morale risks losing composure in combat." : "Holding steady."
       ]
     },
     {
       id: "hyg",
-      label: "Hygiene",
       tier: hygTier,
-      readout: `${Math.round(hyg)}%`,
       metrics: { hygiene: hyg },
-      title: "Hygiene & Contamination",
+      title: `Hygiene · ${hygWord}`,
       lines: [
-        `Cleanliness: ${Math.round(hyg)} / 100`,
-        hyg < 30 ? "Grime/spores eroding Fortitude and barter leverage." : "Wash at stops or use Waxed Dry Cloth."
+        `Cleanliness: ${Math.round(hyg)}%`,
+        hyg < 30 ? "Filth and spores are eroding morale and barter leverage." : "Wash at stops or wipe down with cloth."
       ]
     },
     {
       id: "veh",
-      label: "Rig",
       tier: vehTier,
-      readout: `${state.vehicle_state.integrity}/${veh.max_integrity}`,
       metrics: { ratio: intRatio },
-      title: `Rig · ${veh.name}`,
+      title: `Rig (${veh.name}) · ${vehWord}`,
       lines: [
-        `Integrity: ${state.vehicle_state.integrity}/${veh.max_integrity}`,
-        veh.max_fuel > 0 ? `Fuel: ${state.vehicle_state.fuel}/${veh.max_fuel}` : "Pedal powered (zero fuel)."
+        `${renderUnitIcon("hull")} ${state.vehicle_state.integrity} / ${veh.max_integrity}`,
+        veh.max_fuel > 0
+          ? `${renderUnitIcon("fuel")} ${state.vehicle_state.fuel} / ${veh.max_fuel}`
+          : "Pedal powered (zero fuel)."
       ]
     }
   ];
@@ -131,19 +143,22 @@ export function getStatusDescriptors(state) {
 
 export function applyZoneTheme(state) {
   if (typeof document === "undefined") return;
+  const mode = state.theme_mode === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = mode;
   const z = DATA.ZONES[state.world_state.current_zone];
-  if (!z?.ui) return;
+  const palette = mode === "light" ? z?.uiLight : z?.uiDark;
+  if (!palette) return;
   const root = document.documentElement;
-  root.style.setProperty("--z-bg", z.ui.bg);
-  root.style.setProperty("--z-surface", z.ui.surface);
-  root.style.setProperty("--z-elevated", z.ui.elevated);
-  root.style.setProperty("--z-inset", z.ui.inset);
-  root.style.setProperty("--z-border", z.ui.border);
-  root.style.setProperty("--z-border-strong", z.ui.borderStrong);
-  root.style.setProperty("--z-ink", z.ui.ink);
-  root.style.setProperty("--z-ink-dim", z.ui.inkDim);
-  root.style.setProperty("--z-accent", z.ui.accent);
-  root.style.setProperty("--z-accent-ink", z.ui.accentInk);
+  root.style.setProperty("--z-bg", palette.bg);
+  root.style.setProperty("--z-surface", palette.surface);
+  root.style.setProperty("--z-elevated", palette.elevated);
+  root.style.setProperty("--z-inset", palette.inset);
+  root.style.setProperty("--z-border", palette.border);
+  root.style.setProperty("--z-border-strong", palette.borderStrong);
+  root.style.setProperty("--z-ink", palette.ink);
+  root.style.setProperty("--z-ink-dim", palette.inkDim);
+  root.style.setProperty("--z-accent", palette.accent);
+  root.style.setProperty("--z-accent-ink", palette.accentInk);
 }
 
 export function renderTopHud(state) {
@@ -151,33 +166,44 @@ export function renderTopHud(state) {
   const ws = state.world_state;
   const z = DATA.ZONES[ws.current_zone];
   const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
-  const day = Math.floor(ws.time_ticks / 24) + 1;
-  const hour = String(ws.time_ticks % 24).padStart(2, "0");
+  const host = DATA.HOSTILITY_TIERS[ws.hostility] || DATA.HOSTILITY_TIERS.calm;
 
   const clockEl = document.getElementById("hud-clock");
-  if (clockEl) clockEl.textContent = `Day ${day} · ${hour}:00`;
+  if (clockEl) clockEl.innerHTML = `${renderUnitIcon("time")} ${ENGINE.formatClock(ws.time_minutes)}`;
 
   const zoneEl = document.getElementById("hud-zone");
-  if (zoneEl) zoneEl.textContent = `${z.shortName} · Area ${ws.zone_area_index}/${ws.zone_length}`;
+  if (zoneEl) {
+    zoneEl.textContent = ws.settlement
+      ? `${ws.settlement.name} · ${ws.settlement.tier_label}`
+      : `${z.name} · ${host.label}`;
+  }
 
-  const curEl = document.getElementById("hud-currencies");
-  if (curEl) curEl.textContent = `Chits: ${state.currencies.kiln_marks} · Tags: ${state.currencies.union_scrip}`;
+  const ptsEl = document.getElementById("hud-settlement-pts");
+  if (ptsEl) {
+    const set = ws.settlement;
+    if (set?.uses_faction_points && DATA.FACTIONS[set.faction]?.major) {
+      ptsEl.style.display = "";
+      ptsEl.innerHTML = `${renderUnitIcon("points")} ${DATA.FACTIONS[set.faction].name}: ${state.faction_points[set.faction] || 0}`;
+    } else {
+      ptsEl.style.display = "none";
+    }
+  }
 
   const badgeEl = document.getElementById("viewport-badge");
   if (badgeEl) {
-    badgeEl.textContent = state.active_stop
-      ? `STOP · ${state.active_stop.name}`
-      : `CRUISE · ${veh.name}`;
+    if (state.active_raid) badgeEl.textContent = `ENCOUNTER · ${state.active_raid.stop_name}`;
+    else if (state.active_stop) badgeEl.textContent = `STOP · ${state.active_stop.name}`;
+    else if (ws.travel_state === "camped") badgeEl.textContent = `CAMPED · ${veh.name}`;
+    else if (ws.travel_state === "pulled_over") badgeEl.textContent = `PULLED OVER · ${veh.name}`;
+    else if (ws.settlement) badgeEl.textContent = `${ws.settlement.tier_label.toUpperCase()} · ${veh.name}`;
+    else badgeEl.textContent = `CRUISING · ${veh.name}`;
   }
 
   const weatherEl = document.getElementById("viewport-weather");
   if (weatherEl) weatherEl.textContent = ws.weather;
 
-  const maskBtn = document.getElementById("btn-toggle-mask");
-  if (maskBtn) {
-    maskBtn.textContent = state.player_state.equipped_mask ? "Mask: ON" : "Mask: OFF";
-    maskBtn.classList.toggle("active", Boolean(state.player_state.equipped_mask));
-  }
+  const themeBtn = document.getElementById("btn-toggle-theme");
+  if (themeBtn) themeBtn.textContent = state.theme_mode === "light" ? "Light" : "Dark";
 }
 
 export function renderStatusStrip(state) {
@@ -187,12 +213,8 @@ export function renderStatusStrip(state) {
   strip.innerHTML = items.map((d) => {
     const color = TIER_COLORS[d.tier];
     return `
-      <div class="phased-icon-card" data-status-id="${d.id}">
+      <div class="phased-icon-card" data-status-id="${d.id}" aria-label="${d.title}">
         ${renderStatusIcon(d.id, color, d.tier, d.metrics)}
-        <div class="phased-meta">
-          <span class="phased-label">${d.label}</span>
-          <span class="phased-tier" style="color:${color}">${d.readout}</span>
-        </div>
       </div>
     `;
   }).join("");
@@ -212,36 +234,47 @@ export function renderCargoTab(state, onRenderAll) {
 
   const veh = DATA.VEHICLES[state.vehicle_state.chassis_id];
   const inv = state.player_state.inventory;
-  const gear = state.player_state.equipped_gear || {
-    mask: Boolean(state.player_state.equipped_mask),
-    weapon: null,
-    armor: null,
-    shelter: null
-  };
+  const eq = state.player_state.equipment || { slots: {}, accessories: [] };
+  const bonuses = ENGINE.getEquipmentBonuses(state);
+  const maxBag = ENGINE.getEffectiveGoBagSlots(state);
+  const trunkUnlocked = ENGINE.canAccessTrunk(state);
+  const trunkLabel = state.vehicle_state.chassis_id === "delivery_moped" ? "Moped Courier Box" : "Vehicle Trunk";
   const injured = state.player_state.channels.ch3_bodily_toll.length > 0;
   const fatigued = state.player_state.channels.ch1_exertion.current < 30;
   const crippled = state.vehicle_state.integrity <= 20 && state.vehicle_state.chassis_id !== "rusty_tricycle";
 
-  const renderSlot = (slotKey, label, itemId) => {
-    const active = slotKey === "mask" ? Boolean(gear.mask) : Boolean(itemId);
-    const name = slotKey === "mask" ? (active ? "Stitched Road Mask" : "None") : (itemId ? DATA.ITEMS[itemId].name : "Empty");
+  const renderSlotRow = (slotDef) => {
+    const itemId = eq.slots?.[slotDef.id] || null;
+    const item = itemId ? DATA.ITEMS[itemId] : null;
+    const isMulti = item?.equip_slots?.length > 1;
     return `
-      <div class="gear-slot-row">
+      <div class="gear-slot-row" title="${item ? item.desc : "Empty slot"}">
         <div class="item-cell">
-          <span class="item-icon">${active ? renderItemIcon(slotKey === "mask" ? "cloth_mask" : itemId, 20) : "—"}</span>
-          <span><strong>${label}:</strong> ${name}</span>
+          <span class="item-icon">${item ? renderItemIcon(itemId, 18) : "·"}</span>
+          <span><strong>${slotDef.label}:</strong> ${item ? item.name : "Empty"}${isMulti ? " <small class='poi-desc'>(multi)</small>" : ""}</span>
         </div>
-        ${active ? `<button class="btn-sm" data-unequip-slot="${slotKey}">Unequip</button>` : ""}
+        ${item ? `<button class="btn-sm" data-unequip-slot="${slotDef.id}">Remove</button>` : ""}
       </div>
     `;
   };
 
-  const renderContainer = (cKey, title, maxSlots) => `
+  const renderContainer = (cKey, title, maxSlots, locked = false) => `
     <div class="barter-col">
-      <h4>${title} <span>${inv[cKey].length} / ${maxSlots}</span></h4>
+      <h4>
+        <span>${title}</span>
+        <span>${inv[cKey].length} / ${maxSlots}</span>
+      </h4>
+      ${locked ? `
+        <div class="log-entry warn" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span>Pull over before opening your ${trunkLabel.toLowerCase()}.</span>
+          <button class="btn-sm btn-primary" id="btn-cargo-pull-over">Pull Over (${renderUnitIcon("time")} ${CONFIG.MIN_PULL_OVER})</button>
+        </div>
+      ` : ""}
       ${inv[cKey].length === 0 ? `<div class="poi-desc">Empty.</div>` : inv[cKey].map((id, idx) => {
         const item = DATA.ITEMS[id];
         const other = cKey === "passenger_go_bag" ? "vehicle_trunk" : "passenger_go_bag";
+        const isEquippable = Boolean(item.equip_slots || item.accessory_slot);
+        const disableTrunk = locked || (other === "vehicle_trunk" && !trunkUnlocked);
         return `
           <div class="item-row" title="${item.desc}">
             <div class="item-cell">
@@ -252,9 +285,10 @@ export function renderCargoTab(state, onRenderAll) {
               </div>
             </div>
             <div style="display:flex; gap:4px; flex-shrink:0;">
-              ${item.equip_slot ? `<button class="btn-sm btn-primary" data-equip-item="${cKey}:${idx}">Equip</button>` : ""}
-              <button class="btn-sm" data-use-item="${cKey}:${idx}">Use</button>
-              <button class="btn-sm" data-move-item="${cKey}:${idx}:${other}">&rarr; ${other === "passenger_go_bag" ? "Bag" : "Trunk"}</button>
+              ${isEquippable
+                ? `<button class="btn-sm btn-primary" data-equip-item="${cKey}:${idx}" ${locked ? "disabled" : ""}>Equip</button>`
+                : `<button class="btn-sm" data-use-item="${cKey}:${idx}" ${locked ? "disabled" : ""}>${id === "undelivered_parcel" ? "Open" : "Use"}</button>`}
+              <button class="btn-sm" data-move-item="${cKey}:${idx}:${other}" ${disableTrunk ? "disabled" : ""}>&rarr; ${other === "passenger_go_bag" ? "Bag" : "Box"}</button>
             </div>
           </div>
         `;
@@ -266,28 +300,40 @@ export function renderCargoTab(state, onRenderAll) {
     <div class="cargo-gear-layout">
       <div class="paperdoll-card">
         <div class="section-head" style="width:100%;">
-          <span>Traveler Gear</span>
-          <span>${injured ? "INJURED" : fatigued ? "WINDED" : "STEADY"}</span>
+          <span>Worn Equipment</span>
+          <span>${bonuses.concealment ? "CONCEALED" : "VISIBLE"}</span>
         </div>
         <div class="paperdoll-stage">
-          ${renderPlayerSprite({
-            pose: "standing",
-            mask: Boolean(gear.mask),
-            weapon: gear.weapon,
-            armor: gear.armor,
-            shelter: gear.shelter,
-            injured,
-            fatigued,
-            size: 118
-          })}
+          ${renderPlayerSprite({ pose: "standing", equipment: eq, injured, fatigued, size: 112 })}
+        </div>
+        <div class="gear-bonuses">
+          <span class="poi-tag">${renderUnitIcon("armor")} +${bonuses.armor}</span>
+          <span class="poi-tag">Insul ${Math.round(bonuses.temp_retention * 100)}%</span>
+          ${bonuses.waterproof ? `<span class="poi-tag">Waterproof</span>` : ""}
+          ${bonuses.inventory_bonus > 0 ? `<span class="poi-tag">Bag +${bonuses.inventory_bonus}</span>` : ""}
+          ${bonuses.quick_draw_slots > 0 ? `<span class="poi-tag">Quick-Draw ${bonuses.quick_draw_slots}</span>` : ""}
         </div>
         <div class="gear-slot-list">
-          ${renderSlot("mask", "Face", gear.mask ? "cloth_mask" : null)}
-          ${renderSlot("weapon", "Weapon", gear.weapon)}
-          ${renderSlot("armor", "Armor", gear.armor)}
-          ${renderSlot("shelter", "Pack", gear.shelter)}
+          ${DATA.EQUIPMENT_SLOTS.map(renderSlotRow).join("")}
         </div>
-        ${crippled ? `
+        <div class="section-head" style="width:100%; margin-top:4px;">
+          <span>Auxiliary Accessories</span>
+          <span>${(eq.accessories || []).length}/4</span>
+        </div>
+        <div class="gear-slot-list">
+          ${(eq.accessories || []).length === 0
+            ? `<div class="poi-desc">No sheaths, holsters, or pouches equipped.</div>`
+            : eq.accessories.map((id, idx) => `
+              <div class="gear-slot-row">
+                <div class="item-cell">
+                  <span class="item-icon">${renderItemIcon(id, 18)}</span>
+                  <span>${DATA.ITEMS[id].name}</span>
+                </div>
+                <button class="btn-sm" data-unequip-acc="${idx}">Remove</button>
+              </div>
+            `).join("")}
+        </div>
+        ${crippled && trunkUnlocked ? `
           <div style="display:flex; gap:6px; flex-wrap:wrap; width:100%;">
             <button class="btn-sm btn-brass" id="btn-cargo-pry">Pry Jammed Trunk</button>
             <button class="btn-sm btn-danger" id="btn-cargo-abandon">Abandon to Tricycle</button>
@@ -295,37 +341,46 @@ export function renderCargoTab(state, onRenderAll) {
         ` : ""}
       </div>
       <div class="barter-grid">
-        ${renderContainer("passenger_go_bag", "Passenger Go-Bag (Safe on Evac)", veh.passenger_slots)}
-        ${renderContainer("vehicle_trunk", "Vehicle Trunk (Lost if Wrecked)", veh.trunk_slots)}
+        ${renderContainer("passenger_go_bag", "Carried Go-Bag (Always Accessible)", maxBag, false)}
+        ${renderContainer("vehicle_trunk", `${trunkLabel} (${trunkUnlocked ? "Open" : "Locked while Cruising"})`, veh.trunk_slots, !trunkUnlocked)}
       </div>
     </div>
   `;
 
+  body.querySelector("#btn-cargo-pull-over")?.addEventListener("click", () => {
+    ENGINE.pullOver(state);
+    onRenderAll();
+  });
   body.querySelectorAll("[data-equip-item]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const [cKey, idxStr] = btn.dataset.equipItem.split(":");
-      const res = ENGINE.equipGear(state, cKey, Number(idxStr));
+      const res = ENGINE.equipItem(state, cKey, Number(idxStr));
       if (!res.ok && res.msg) ENGINE.pushLog(state, res.msg, "warn");
       onRenderAll();
     });
   });
-
   body.querySelectorAll("[data-unequip-slot]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const res = ENGINE.unequipGear(state, btn.dataset.unequipSlot);
+      const res = ENGINE.unequipSlot(state, btn.dataset.unequipSlot);
       if (!res.ok && res.msg) ENGINE.pushLog(state, res.msg, "warn");
       onRenderAll();
     });
   });
-
+  body.querySelectorAll("[data-unequip-acc]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const res = ENGINE.unequipAccessory(state, Number(btn.dataset.unequipAcc));
+      if (!res.ok && res.msg) ENGINE.pushLog(state, res.msg, "warn");
+      onRenderAll();
+    });
+  });
   body.querySelectorAll("[data-use-item]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const [cKey, idxStr] = btn.dataset.useItem.split(":");
-      ENGINE.useItem(state, cKey, Number(idxStr));
+      const res = ENGINE.useItem(state, cKey, Number(idxStr));
+      if (!res.ok && res.msg) ENGINE.pushLog(state, res.msg, "warn");
       onRenderAll();
     });
   });
-
   body.querySelectorAll("[data-move-item]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const [fromKey, idxStr, toKey] = btn.dataset.moveItem.split(":");
@@ -334,16 +389,8 @@ export function renderCargoTab(state, onRenderAll) {
       onRenderAll();
     });
   });
-
-  body.querySelector("#btn-cargo-pry")?.addEventListener("click", () => {
-    ENGINE.pryJammedTrunk(state);
-    onRenderAll();
-  });
-
-  body.querySelector("#btn-cargo-abandon")?.addEventListener("click", () => {
-    ENGINE.abandonCrippledVehicle(state);
-    onRenderAll();
-  });
+  body.querySelector("#btn-cargo-pry")?.addEventListener("click", () => { ENGINE.pryJammedTrunk(state); onRenderAll(); });
+  body.querySelector("#btn-cargo-abandon")?.addEventListener("click", () => { ENGINE.abandonCrippledVehicle(state); onRenderAll(); });
 }
 
 export function renderRigAndLog(state) {
@@ -362,15 +409,15 @@ export function renderRigAndLog(state) {
       <div class="rig-grid">
         <div class="stat-card">
           <div class="section-head"><span>${veh.name}</span><span>${veh.is_live_in_shelter ? "LIVE-IN SHELTER" : "OPEN CHASSIS"}</span></div>
-          <div style="height:68px; display:flex; align-items:center; justify-content:center; background:var(--z-inset); border-radius:4px; border:1px solid var(--z-border);">
+          <div class="rig-thumb-box">
             ${renderVehicleThumbSvg(state.vehicle_state.chassis_id, state.vehicle_state.mounts, intPct / 100)}
           </div>
           <div class="meter-row">
-            <div class="meter-label"><span>Hull Integrity</span><span>${state.vehicle_state.integrity}/${veh.max_integrity}</span></div>
+            <div class="meter-label"><span>${renderUnitIcon("hull")} Hull Integrity</span><span>${state.vehicle_state.integrity}/${veh.max_integrity}</span></div>
             <div class="meter-track"><div class="meter-fill" style="width:${intPct}%; background:${intPct < 35 ? TIER_COLORS.breaking : TIER_COLORS.clear};"></div></div>
           </div>
           <div class="meter-row">
-            <div class="meter-label"><span>Fuel Tank</span><span>${veh.max_fuel > 0 ? `${state.vehicle_state.fuel}/${veh.max_fuel}` : "Pedal Drive"}</span></div>
+            <div class="meter-label"><span>${renderUnitIcon("fuel")} Fuel Tank</span><span>${veh.max_fuel > 0 ? `${state.vehicle_state.fuel}/${veh.max_fuel}` : "Pedal Drive"}</span></div>
             <div class="meter-track"><div class="meter-fill" style="width:${fuelPct}%; background:${fuelPct < 25 ? TIER_COLORS.critical : "var(--z-accent)"};"></div></div>
           </div>
           <div class="poi-desc">${veh.desc}</div>
@@ -378,24 +425,24 @@ export function renderRigAndLog(state) {
         </div>
 
         <div class="stat-card">
-          <div class="section-head"><span>4-Channel Telemetry</span><span>Hygiene ${Math.round(state.player_state.hygiene)}%</span></div>
+          <div class="section-head"><span>Condition &amp; Vitals</span><span>Hygiene ${Math.round(state.player_state.hygiene)}%</span></div>
           <div class="meter-row">
-            <div class="meter-label"><span>Ch1 Exertion (${ch1.curve_mode})</span><span>${ch1.current}/${effMax} (Cap ${ch1.current_max})</span></div>
+            <div class="meter-label"><span>${renderUnitIcon("stamina")} Stamina (${ch1.curve_mode === "spring" ? "Rebounding" : "Fatigued"})</span><span>${ch1.current}/${effMax}</span></div>
             <div class="meter-track"><div class="meter-fill" style="width:${Math.round((ch1.current / Math.max(1, effMax)) * 100)}%; background:${TIER_COLORS.clear};"></div></div>
           </div>
           <div class="meter-row">
-            <div class="meter-label"><span>Ch2 Acute Stress</span><span>${ch2.value}/100</span></div>
+            <div class="meter-label"><span>Acute Stress</span><span>${ch2.value}%</span></div>
             <div class="meter-track"><div class="meter-fill" style="width:${ch2.value}%; background:${ch2.value >= 50 ? TIER_COLORS.breaking : TIER_COLORS.strained};"></div></div>
           </div>
           <div class="meter-row">
-            <div class="meter-label"><span>Ch4 Mental Fortitude</span><span>${ch4.current}/${ch4.max}</span></div>
+            <div class="meter-label"><span>Morale &amp; Composure</span><span>${ch4.current}%</span></div>
             <div class="meter-track"><div class="meter-fill" style="width:${ch4.current}%; background:var(--z-accent);"></div></div>
           </div>
-          <div class="section-head" style="margin-top:4px;"><span>Active Ch3 Conditions</span><span>${ch3.length}</span></div>
+          <div class="section-head" style="margin-top:4px;"><span>Active Wounds &amp; Illnesses</span><span>${ch3.length}</span></div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
             ${ch3.length === 0
               ? `<span class="poi-desc">No active injuries or illnesses.</span>`
-              : ch3.map((c) => `<span class="ch3-chip ${c.treated ? "treated" : ""}">${c.name} · ${c.treated ? "Treated" : "Needs " + (DATA.ITEMS[c.required_treatment]?.name || c.required_treatment)} (${Math.ceil(c.ticks_remaining)}t)</span>`).join("")}
+              : ch3.map((c) => `<span class="wound-chip ${c.treated ? "treated" : ""}">${c.name} · ${c.treated ? "Treated" : "Needs " + (DATA.ITEMS[c.required_treatment]?.name || c.required_treatment)} (${renderUnitIcon("time")} ${fmtMinutes(c.minutes_remaining)})</span>`).join("")}
           </div>
         </div>
       </div>
@@ -404,11 +451,11 @@ export function renderRigAndLog(state) {
 
   const logList = document.getElementById("log-list");
   const logCount = document.getElementById("log-count-badge");
-  if (logCount) logCount.textContent = `${state.log.length} entries`;
+  if (logCount) logCount.textContent = `${state.log.length}`;
   if (logList) {
     logList.innerHTML = state.log.map((entry) => `
       <div class="log-entry ${entry.tone || "normal"}">
-        <span class="log-tick">T${entry.tick}</span>${entry.text}
+        <span class="log-tick">${ENGINE.formatClock(entry.minutes || 480)}</span>${entry.text}
       </div>
     `).join("");
   }
@@ -419,23 +466,17 @@ export function renderQuickCareAndRep(state, onRenderAll) {
   if (quickBar) {
     const bladder = Math.round(state.player_state.channels.ch2_acute_stress.sources.bladder);
     const rvToilet = state.vehicle_state.is_live_in_shelter && state.vehicle_state.mounts.includes("cabin_galley_toilet");
-    const quickItems = ["canteen_full", "hand_warmer", "ration_pack", "bandage", "painkiller", "jerrycan"];
+    const quickItems = ["water_bottle", "canteen_full", "snack_bar", "hand_warmer", "adhesive_bandages", "bandage", "painkiller"];
     const foundBtns = [];
     for (const qId of quickItems) {
-      let cKey = null;
-      let idx = state.player_state.inventory.passenger_go_bag.indexOf(qId);
-      if (idx !== -1) cKey = "passenger_go_bag";
-      else {
-        idx = state.player_state.inventory.vehicle_trunk.indexOf(qId);
-        if (idx !== -1) cKey = "vehicle_trunk";
-      }
-      if (cKey !== null) {
-        foundBtns.push(`<button class="btn-sm wada-btn" data-quick-use="${cKey}:${idx}" title="${DATA.ITEMS[qId].desc}">${renderItemIcon(qId, 16)}<span>${DATA.ITEMS[qId].name.split(" ").slice(-1)[0]}</span></button>`);
+      const idx = state.player_state.inventory.passenger_go_bag.indexOf(qId);
+      if (idx !== -1) {
+        foundBtns.push(`<button class="btn-sm chrome-btn" data-quick-use="passenger_go_bag:${idx}" title="${DATA.ITEMS[qId].desc}">${renderItemIcon(qId, 16)}<span>${DATA.ITEMS[qId].name.split(" ").slice(-1)[0]}</span></button>`);
       }
     }
     quickBar.innerHTML = `
-      <button class="btn-sm wada-btn" id="btn-quick-bladder" ${bladder < 5 ? "disabled" : ""}>
-        ${rvToilet ? "RV Toilet" : "Roadside Stop"} (${bladder})
+      <button class="btn-sm chrome-btn" id="btn-quick-bladder" ${bladder < 5 ? "disabled" : ""}>
+        ${rvToilet ? "RV Toilet" : "Restroom"} (${bladder}%)
       </button>
       ${foundBtns.slice(0, 4).join("")}
     `;
@@ -455,16 +496,22 @@ export function renderQuickCareAndRep(state, onRenderAll) {
 
   const repStrip = document.getElementById("rep-strip");
   if (repStrip) {
+    const locked = state.player_state.locked_hostile_factions || [];
     repStrip.innerHTML = `
-      <div class="section-head"><span>Regional Factions</span><span>Standing</span></div>
+      <div class="section-head"><span>Factions</span><span>Standing · Credit</span></div>
       ${Object.values(DATA.FACTIONS).map((f) => {
         const val = state.player_state.reputation[f.id] || 0;
-        const tone = val >= 10 ? TIER_COLORS.clear : val <= -10 ? TIER_COLORS.breaking : "var(--z-ink)";
+        const isLocked = locked.includes(f.id);
+        const pts = f.major ? `${renderUnitIcon("points")} ${state.faction_points[f.id] || 0}` : "Barter only";
+        const tone = isLocked || val <= -10 ? TIER_COLORS.breaking : val >= 10 ? TIER_COLORS.clear : "var(--z-ink)";
         return `
           <div class="faction-card">
             <div class="item-cell">
               ${renderFactionIcon(f.id, 20)}
-              <strong>${f.name}</strong>
+              <div>
+                <strong>${f.name}</strong>${isLocked ? ` <span class="poi-tag" style="color:${TIER_COLORS.breaking}">HOSTILE LOCK</span>` : ""}
+                <div class="poi-desc" style="font-size:11px;">${pts}</div>
+              </div>
             </div>
             <span class="item-val" style="color:${tone}; font-size:13px;">${val >= 0 ? "+" : ""}${val}</span>
           </div>

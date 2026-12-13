@@ -14,7 +14,25 @@ import { openCargoModal, openRaidModal, openSaveModal, renderModalsIfOpen } from
 
 let STATE = ENGINE.createInitialState();
 let ACTIVE_DECK_TAB = "road";
+let AUTOSAVE_TIMER = null;
 const cruiseRenderer = createCruiseRenderer();
+
+function scheduleAutosave() {
+  if (typeof fetch !== "function") return;
+  if (AUTOSAVE_TIMER) clearTimeout(AUTOSAVE_TIMER);
+  AUTOSAVE_TIMER = setTimeout(() => {
+    fetch("/api/autosave", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: ENGINE.exportSaveString(STATE)
+    }).catch(() => {});
+  }, 300);
+}
+
+function clearServerAutosave() {
+  if (typeof fetch !== "function") return;
+  fetch("/api/autosave", { method: "DELETE" }).catch(() => {});
+}
 
 function switchDeckTab(tabId) {
   ACTIVE_DECK_TAB = tabId;
@@ -24,19 +42,23 @@ function switchDeckTab(tabId) {
   document.querySelectorAll(".deck-pane").forEach((pane) => {
     pane.classList.toggle("active", pane.id === `pane-${tabId}`);
   });
+  renderVignette(STATE, ACTIVE_DECK_TAB);
 }
 
 function setState(newState) {
   STATE = newState;
-  resetViewState(STATE.active_stop?.kind === "checkpoint" ? "checkpoint" : "barter");
+  resetViewState("barter");
   switchDeckTab("road");
   renderAll();
 }
 
 function renderAll() {
+  if (STATE.active_raid && ACTIVE_DECK_TAB !== "road") {
+    switchDeckTab("road");
+  }
   renderTopHud(STATE);
   renderStatusStrip(STATE);
-  renderVignette(STATE);
+  renderVignette(STATE, ACTIVE_DECK_TAB);
   renderContextPanel(STATE, {
     onRenderAll: renderAll,
     onOpenCargoModal: () => openCargoModal(STATE, renderAll),
@@ -49,32 +71,47 @@ function renderAll() {
     onRenderAll: renderAll,
     onSetState: setState
   });
+  scheduleAutosave();
 }
 
-function boot() {
+async function boot() {
   if (typeof document === "undefined") return;
   cruiseRenderer.initParticles();
+
+  // Check --dev config & restore crash-safe server autosave before first paint
+  if (typeof fetch === "function") {
+    try {
+      const cfgRes = await fetch("/api/config");
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        const devBtn = document.getElementById("btn-dev-gallery");
+        if (devBtn && cfg.dev) devBtn.style.display = "";
+      }
+    } catch {}
+    try {
+      const saveRes = await fetch("/api/autosave");
+      if (saveRes.status === 200) {
+        const txt = await saveRes.text();
+        if (txt) STATE = ENGINE.importSaveString(txt);
+      }
+    } catch {}
+  }
 
   document.querySelectorAll("[data-deck-tab]").forEach((btn) => {
     btn.addEventListener("click", () => switchDeckTab(btn.dataset.deckTab));
   });
 
-  document.getElementById("btn-toggle-mask")?.addEventListener("click", () => {
-    const res = ENGINE.toggleMask(STATE);
-    if (!res.ok && res.msg) ENGINE.pushLog(STATE, res.msg, "warn");
+  document.getElementById("btn-toggle-theme")?.addEventListener("click", () => {
+    STATE.theme_mode = STATE.theme_mode === "light" ? "dark" : "light";
     renderAll();
   });
 
-  document.getElementById("btn-close-raid")?.addEventListener("click", () => {
-    if (STATE.active_raid && STATE.active_raid.outcome !== "ongoing") {
-      STATE.active_raid = null;
-      document.getElementById("raid-modal").classList.remove("open");
-      renderAll();
-    }
-  });
-
   document.getElementById("btn-open-save")?.addEventListener("click", () =>
-    openSaveModal(STATE, { onRenderAll: renderAll, onSetState: setState })
+    openSaveModal(STATE, {
+      onRenderAll: renderAll,
+      onSetState: setState,
+      onClearAutosave: clearServerAutosave
+    })
   );
 
   document.getElementById("btn-close-save")?.addEventListener("click", () =>
@@ -85,29 +122,35 @@ function boot() {
 
   const canvas = document.getElementById("cruise-canvas");
   const loop = (ts) => {
-    if (!STATE.active_stop) {
+    const showOverview = Boolean(
+      STATE.active_stop ||
+      STATE.active_raid ||
+      STATE.world_state.settlement ||
+      STATE.world_state.travel_state === "pulled_over" ||
+      STATE.world_state.travel_state === "camped" ||
+      ACTIVE_DECK_TAB === "cargo"
+    );
+    if (!showOverview) {
       const z = DATA.ZONES[STATE.world_state.current_zone];
       const lm = STATE.world_state.active_landmark_target;
       const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
-      const hasConvoyPoi = Boolean(
-        STATE.current_area?.pois?.some((p) => {
-          const def = DATA.STOP_ARCHETYPES[p.stop_id];
-          return def?.archetype === "convoy" || p.kind === "checkpoint";
-        })
+      const hasOnRoadEncounter = Boolean(
+        STATE.current_area?.pois?.some((p) => p.on_road_encounter) ||
+        STATE.current_area?.exits?.some((e) => e.kind === "settlement_approach")
       );
       cruiseRenderer.drawCruiseFrame(canvas, ts, {
         zoneId: z.id,
         palette: z.palette,
-        timeTicks: STATE.world_state.time_ticks,
-        moving: !STATE.active_stop && !STATE.active_raid,
+        timeMinutes: STATE.world_state.time_minutes,
+        moving: STATE.world_state.travel_state === "cruising" && !STATE.active_stop && !STATE.active_raid,
         chassisId: STATE.vehicle_state.chassis_id,
         integrityRatio: STATE.vehicle_state.integrity / Math.max(1, veh.max_integrity),
         mounts: STATE.vehicle_state.mounts || [],
-        gear: STATE.player_state.equipped_gear || { mask: Boolean(STATE.player_state.equipped_mask) },
+        gear: STATE.player_state.equipment || {},
         injured: STATE.player_state.channels.ch3_bodily_toll.length > 0,
         fatigued: STATE.player_state.channels.ch1_exertion.current < 30,
         landmarkAreasRemaining: lm && lm.zone === z.id ? lm.areas_remaining : null,
-        convoyPresent: hasConvoyPoi
+        convoyPresent: hasOnRoadEncounter
       });
     }
     requestAnimationFrame(loop);
@@ -116,15 +159,13 @@ function boot() {
 }
 
 if (typeof window !== "undefined") {
-  const api = {
+  window.__MYLONGDRIVE__ = {
     CONFIG,
     DATA,
     ENGINE,
     getState: () => STATE,
     setState
   };
-  window.__SLEDLINE__ = api;
-  window.__PATCHWORK__ = api;
 }
 
 if (typeof document !== "undefined") {
