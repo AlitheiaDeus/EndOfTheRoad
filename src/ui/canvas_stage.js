@@ -20,6 +20,10 @@ export class StageRenderer {
         this.vehicleSprites[veh.id] = img;
       }
     }
+    this.survivorSprite = typeof Image !== 'undefined' ? new Image() : null;
+    if (this.survivorSprite) {
+      this.survivorSprite.src = './assets/survivor_standing.svg';
+    }
     this.particles = Array.from({ length: 55 }, (_, i) => ({
       x: (i * 73) % 1000,
       y: (i * 137) % 500,
@@ -106,6 +110,11 @@ export class StageRenderer {
       this.drawHorizon(ctx, w, h, zoneId, null, true);
       this.drawStopBackdrop(ctx, w, h, sceneType, zoneId, sky.nightFactor);
       this.drawVehicle(ctx, w * 0.17, h * 0.79, state.vehicle.id, sky.nightFactor, false);
+      if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
+        const sw = Math.round(86 * 0.44);
+        const sh = Math.round(190 * 0.44);
+        ctx.drawImage(this.survivorSprite, w * 0.30, h * 0.79 - sh + 4, sw, sh);
+      }
     }
 
     this.drawWeather(ctx, w, h, zoneId, dtSeconds);
