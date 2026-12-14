@@ -85,7 +85,7 @@ function renderGearModal(state, uiState) {
           <div class="gear-layout">
             <div>
               <div class="paperdoll-card">
-                <img src="./assets/survivor_portrait.svg" alt="Survivor Paper-Doll" onerror="this.parentElement.innerHTML = window.__PAPERDOLL_FALLBACK__;">
+                ${renderPaperDollSvg(state.equip)}
               </div>
               <div class="equip-slots">
                 ${slots.map((slot) => {
