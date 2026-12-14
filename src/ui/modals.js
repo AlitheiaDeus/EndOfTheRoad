@@ -6,7 +6,7 @@ import { ITEMS } from '../data/items.js';
 import { VEHICLES } from '../data/vehicles.js';
 import { getTrunkCapacity } from '../engine/cargo.js';
 import { exportSaveString } from '../engine/state.js';
-import { FALLBACK_SILHOUETTE_SVG } from './icons.js';
+import { FALLBACK_SILHOUETTE_SVG, renderPaperDollSvg } from './icons.js';
 
 export function renderModals(state, uiState, dispatch) {
   const root = document.getElementById('modal-root');
@@ -84,7 +84,7 @@ function renderGearModal(state, uiState) {
           <div class="gear-layout">
             <div>
               <div class="paperdoll-card">
-                <img src="./artstyle_references/Apocalypse%20Girl%20Inventory.jpeg" alt="Survivor Paper-Doll" onerror="this.parentElement.innerHTML = window.__FALLBACK_SILHOUETTE__;">
+                ${renderPaperDollSvg(state.equip)}
               </div>
               <div class="equip-slots">
                 ${slots.map((slot) => {

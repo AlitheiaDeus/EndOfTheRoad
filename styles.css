@@ -347,22 +347,11 @@ html, body {
   flex-shrink: 0;
 }
 
-.portrait-card img {
+.portrait-card svg,
+.paperdoll-card svg {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  filter: sepia(0.18) contrast(1.04) brightness(0.92);
   display: block;
-}
-
-.portrait-sprite {
-  width: 100%;
-  height: 100%;
-  background-image: url('./artstyle_references/Apocalypse%20Girl%20Outfits.jpeg');
-  background-size: 300% 200%;
-  background-repeat: no-repeat;
-  filter: sepia(0.18) contrast(1.04) brightness(0.92);
 }
 
 .dossier-meta {

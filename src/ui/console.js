@@ -8,7 +8,7 @@ import { VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, ZONES } from '../data/zones.js';
 import { getBarterValue, getTrunkCapacity, isItemFavored } from '../engine/cargo.js';
 import { getProtectionStats } from '../engine/channels.js';
-import { FALLBACK_SILHOUETTE_SVG, iconSvg } from './icons.js';
+import { FALLBACK_SILHOUETTE_SVG, iconSvg, renderDossierPortraitSvg } from './icons.js';
 
 export function renderConsole(state, uiState, dispatch) {
   renderDossierCol(state, dispatch);
@@ -22,16 +22,7 @@ function renderDossierCol(state, dispatch) {
 
   const outfit = ITEMS[state.equip.outfit] || ITEMS.outfit_scavenger;
   const prot = getProtectionStats(state);
-  const sprite = outfit.outfitSprite;
-
-  // Use Apocalypse Girl.jpeg for default Scavenger Rig, or 3x2 grid crop from Outfits.jpeg when changed
-  const useGridSprite = outfit.id !== 'outfit_scavenger' && sprite;
-  const bgPosX = sprite ? `${sprite.col * 50}%` : '50%';
-  const bgPosY = sprite ? `${sprite.row * 100}%` : '0%';
-
-  const portraitHtml = useGridSprite
-    ? `<div class="portrait-sprite" style="background-position: ${bgPosX} ${bgPosY};" title="${outfit.name}"></div>`
-    : `<img src="./artstyle_references/Apocalypse%20Girl.jpeg" alt="${outfit.name}" onerror="this.parentElement.innerHTML = window.__FALLBACK_SILHOUETTE__;">`;
+  const portraitHtml = renderDossierPortraitSvg(state.equip);
 
   const woundsHtml = state.channels.ch3.length === 0
     ? '<div class="muted-note">No active CH3 injuries.</div>'
