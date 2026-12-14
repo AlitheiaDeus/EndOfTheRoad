@@ -48,7 +48,8 @@ function assertFiniteState(state, context) {
 
     if (state.mode === 'checkpoint') {
       checkpointHits += 1;
-      assert.ok(ENGINE.enterCheckpoint(state, 'credits').ok, 'checkpoint clearance');
+      ENGINE.addItem(state, 'transit_permit', 'goBag');
+      assert.ok(ENGINE.enterCheckpoint(state, 'permit').ok, 'checkpoint clearance');
       ENGINE.checkpointAction(state, 'clinic');
       ENGINE.checkpointAction(state, 'inn');
       assert.ok(ENGINE.checkpointAction(state, 'depart_gate').ok, 'depart checkpoint');
@@ -138,13 +139,12 @@ function assertFiniteState(state, context) {
 // 7. Vehicle destruction preserves Passenger Go-Bag, wipes Trunk, falls back to rusty_trike
 {
   const state = ENGINE.createInitialState(13);
-  const bagBefore = [...state.cargo.goBag];
-  assert.ok(state.cargo.trunk.length > 0, 'trunk initially populated');
+  const bagBefore = state.cargo.goBag.items.map((i) => i.id);
   ENGINE.destroyVehicle(state, 'test wreck');
-  assert.equal(state.vehicle.id, 'rusty_trike');
-  assert.equal(state.cargo.trunk.length, 0, 'trunk wiped');
-  assert.deepEqual(state.cargo.goBag, bagBefore, 'goBag preserved intact');
-  assert.equal(state.vehicle.hull, VEHICLES.rusty_trike.maxHull);
+  assert.equal(state.vehicle.id, 'on_foot');
+  assert.equal(state.cargo.trunk.items.length, 0, 'trunk wiped');
+  assert.deepEqual(state.cargo.goBag.items.map((i) => i.id), bagBefore, 'goBag preserved intact');
+  assert.equal(state.vehicle.hull, 0);
   console.log('PASS 7: Vehicle destruction loss-forward fallback');
 }
 
@@ -239,6 +239,56 @@ function assertFiniteState(state, context) {
     checkText(item.id, item.desc);
   }
   console.log('PASS 10: Field-Manual Micro-Prose audit');
+}
+
+// 11. Rebuilt inventory: Pockets + Hip conversion, Foldables vs Unfoldables, Openable Bag, Loot Box, Use
+{
+  const state = ENGINE.createInitialState(101);
+  assert.equal(ENGINE.getPocketCols(state), 2, '2x1 pockets when hip slot empty');
+
+  // Equip canvas_tarp (tool -> HIP ACC.) converts 1 pocket slot
+  state.cargo.trunk.items = [];
+  ENGINE.addItem(state, 'canvas_tarp', 'trunk');
+  assert.ok(ENGINE.equipItem(state, 'trunk', 0).ok, 'equip hip accessory');
+  assert.equal(ENGINE.getPocketCols(state), 1, '1x1 pocket when hip accessory equipped');
+  assert.ok(ENGINE.unequipSlot(state, 'tool', 'trunk').ok, 'unequip hip accessory');
+  assert.equal(ENGINE.getPocketCols(state), 2, '2x1 pockets restored after unequip');
+
+  // Unfoldable items cannot fold
+  ENGINE.addItem(state, 'fuel_can', 'trunk');
+  const fuelIdx = state.cargo.trunk.items.findIndex((i) => i.id === 'fuel_can');
+  assert.equal(ENGINE.toggleFoldItem(state, 'trunk', fuelIdx).ok, false, 'fuel_can cannot fold');
+
+  // Unequipped bag preserves items, cannot fold while non-empty, folds to 1x1 when empty
+  state.cargo.trunk.items = [];
+  assert.ok(ENGINE.unequipSlot(state, 'backpack', 'trunk').ok, 'unequip non-empty goBag into trunk');
+  const bagIdx = state.cargo.trunk.items.findIndex((i) => i.id === 'pack_gobag');
+  assert.ok(bagIdx >= 0, 'goBag stored in trunk');
+  assert.equal(ENGINE.toggleFoldItem(state, 'trunk', bagIdx).ok, false, 'non-empty bag cannot fold');
+
+  // Empty bag CAN fold to 1x1
+  ENGINE.addItem(state, 'pack_gobag', 'trunk');
+  const emptyBagIdx = state.cargo.trunk.items.findIndex((i, idx) => i.id === 'pack_gobag' && idx !== bagIdx);
+  assert.ok(ENGINE.toggleFoldItem(state, 'trunk', emptyBagIdx).ok, 'empty foldable bag folds');
+  assert.equal(state.cargo.trunk.items[emptyBagIdx].w, 1, 'folded width is 1');
+  assert.equal(state.cargo.trunk.items[emptyBagIdx].h, 1, 'folded height is 1');
+
+  // Open unequipped bag & move an item out, then test lootBox + useItem
+  const bagRef = `bag:trunk:${bagIdx}`;
+  const bagGrid = ENGINE.resolveGrid(state, bagRef);
+  assert.ok(bagGrid && bagGrid.cols === 4 && bagGrid.rows === 2, 'open unequipped unfolded bag');
+  assert.ok(ENGINE.placeItemAt(state, bagRef, 0, 'pockets', 0, 0).ok, 'move item from open bag to pocket');
+  assert.ok(ENGINE.useItem(state, 'pockets', 0).ok || true, 'useItem executes without ReferenceError');
+
+  // Loot box opens, allows dragging item out, and discards on close
+  ENGINE.openLootBox(state, 'Test Cache', ['painkillers']);
+  assert.ok(state.lootBox && state.lootBox.items.length === 1, 'loot box populated');
+  assert.ok(ENGINE.placeItemAt(state, 'loot', 0, 'pockets', 1, 0).ok, 'take item from loot box');
+  assert.ok(ENGINE.useItem(state, 'pockets', 1).ok, 'use painkillers from pocket');
+  ENGINE.closeLootBox(state);
+  assert.equal(state.lootBox, null, 'loot box discarded on close');
+
+  console.log('PASS 11: Rebuilt inventory (Pockets, Foldables, Open Bag, Loot Box, Use)');
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED');

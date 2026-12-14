@@ -76,12 +76,13 @@ export function renderHud(state) {
 
   const rigEl = document.getElementById('hud-vehicle-readout');
   if (rigEl) {
-    const hullPct = Math.round((state.vehicle.hull / vehDef.maxHull) * 100);
-    if (vehDef.maxFuel > 0) {
+    if (state.vehicle.id === 'on_foot') {
+      rigEl.textContent = 'ON FOOT';
+    } else if (vehDef.maxFuel > 0) {
       const fuelPct = Math.round((state.vehicle.fuel / vehDef.maxFuel) * 100);
-      rigEl.textContent = `FUEL ${fuelPct}% · HULL ${hullPct}%`;
+      rigEl.textContent = `FUEL ${fuelPct}%`;
     } else {
-      rigEl.textContent = `PEDAL · HULL ${hullPct}%`;
+      rigEl.textContent = 'PEDAL';
     }
   }
 

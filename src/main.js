@@ -16,6 +16,8 @@ const uiState = {
   barterPlayerKeys: new Set(),
   barterTraderIndices: new Set(),
   cpTariffKeys: new Set(),
+  openBagRefs: [],
+  inspectedItem: null,
   notice: '',
 };
 
@@ -145,8 +147,26 @@ function dispatch(cmd) {
       break;
     }
 
+    case 'campRoad': {
+      const res = ENGINE.campOnRoad(gameState);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+    case 'scavengeRoad': {
+      const res = ENGINE.scavengeArea(gameState);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+    case 'rotateItem': {
+      const res = ENGINE.rotateItem(gameState, cmd.container, cmd.index);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
     case 'restStop': {
-      const res = ENGINE.restAtStop(gameState);
+      const res = ENGINE.restAtStop(gameState, cmd.hours);
       if (!res.ok) setNotice(res.reason);
       else mutated = true;
       break;
@@ -243,10 +263,69 @@ function dispatch(cmd) {
       else {
         uiState.highlightTreat = null;
         uiState.woundUid = null;
+        uiState.inspectedItem = null;
         mutated = true;
       }
       break;
     }
+
+    case 'placeItem': {
+      const res = ENGINE.placeItemAt(gameState, cmd.fromRef, cmd.index, cmd.toRef, cmd.x, cmd.y, cmd.w, cmd.h);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        uiState.inspectedItem = null;
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'toggleFold': {
+      const res = ENGINE.toggleFoldItem(gameState, cmd.container, cmd.index);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        if (res.folded) {
+          const ref = `bag:${cmd.container}:${cmd.index}`;
+          uiState.openBagRefs = uiState.openBagRefs.filter((r) => r !== ref);
+        }
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'dropItem': {
+      const res = ENGINE.dropItem(gameState, cmd.container, cmd.index);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        const ref = `bag:${cmd.container}:${cmd.index}`;
+        uiState.openBagRefs = uiState.openBagRefs.filter((r) => r !== ref);
+        uiState.inspectedItem = null;
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'openBag': {
+      const ref = `bag:${cmd.container}:${cmd.index}`;
+      if (!uiState.openBagRefs.includes(ref)) {
+        uiState.openBagRefs.push(ref);
+      }
+      uiState.inspectedItem = null;
+      break;
+    }
+
+    case 'closeBag':
+      uiState.openBagRefs = uiState.openBagRefs.filter((r) => r !== cmd.ref);
+      break;
+
+    case 'closeLootBox':
+      ENGINE.closeLootBox(gameState);
+      uiState.inspectedItem = null;
+      mutated = true;
+      break;
+
+    case 'inspectItem':
+      uiState.inspectedItem = cmd.info || null;
+      break;
 
     case 'moveItem': {
       const res = ENGINE.moveItem(gameState, cmd.from, cmd.index, cmd.to);
@@ -255,22 +334,30 @@ function dispatch(cmd) {
       break;
     }
 
-    case 'dropItem':
-      ENGINE.removeItem(gameState, cmd.container, cmd.index);
-      mutated = true;
+    case 'equipItem': {
+      const res = ENGINE.equipItem(gameState, cmd.container, cmd.index);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        uiState.inspectedItem = null;
+        mutated = true;
+      }
       break;
+    }
 
     case 'unequipSlot': {
-      const res = ENGINE.unequipSlot(gameState, cmd.slot);
+      const res = ENGINE.unequipSlot(gameState, cmd.slot, cmd.targetRef || 'auto', cmd.x ?? null, cmd.y ?? null);
       if (!res.ok) setNotice(res.reason);
-      else mutated = true;
+      else {
+        uiState.inspectedItem = null;
+        mutated = true;
+      }
       break;
     }
 
     case 'rigAction': {
       if (cmd.action === 'refuel') {
-        const idxGo = gameState.cargo.goBag.indexOf('fuel_can');
-        const idxTr = gameState.cargo.trunk.indexOf('fuel_can');
+        const idxGo = gameState.cargo.goBag.items.findIndex((i) => i.id === 'fuel_can');
+        const idxTr = gameState.cargo.trunk.items.findIndex((i) => i.id === 'fuel_can');
         const res = idxGo >= 0
           ? ENGINE.useItem(gameState, 'goBag', idxGo)
           : idxTr >= 0
@@ -279,8 +366,8 @@ function dispatch(cmd) {
         if (!res.ok) setNotice(res.reason);
         else mutated = true;
       } else if (cmd.action === 'repair') {
-        const idxGo = gameState.cargo.goBag.indexOf('scrap_parts');
-        const idxTr = gameState.cargo.trunk.indexOf('scrap_parts');
+        const idxGo = gameState.cargo.goBag.items.findIndex((i) => i.id === 'scrap_parts');
+        const idxTr = gameState.cargo.trunk.items.findIndex((i) => i.id === 'scrap_parts');
         const res = idxGo >= 0
           ? ENGINE.useItem(gameState, 'goBag', idxGo)
           : idxTr >= 0
@@ -330,6 +417,7 @@ function renderAll() {
 }
 
 function bindGlobalControls() {
+  document.getElementById('hud-vehicle-readout')?.addEventListener('click', () => dispatch({ type: 'openModal', modal: 'rig' }));
   document.getElementById('btn-top-save')?.addEventListener('click', () => dispatch({ type: 'openModal', modal: 'save' }));
   document.getElementById('btn-top-reset')?.addEventListener('click', () => dispatch({ type: 'resetRun' }));
 

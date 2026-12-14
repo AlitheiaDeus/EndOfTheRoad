@@ -38,7 +38,6 @@ export const CONFIG = Object.freeze({
   CH2_SEVERE_CH4_DRAIN_PER_10M: 2.0,
   CH2_CRITICAL_WOUND_MINUTES: 60,
   CH2_SHOCK_DECAY_PER_10M: 2.8,
-  CH2_BLADDER_GAIN_PER_10M: 0.9,
 
   // CH3 Bodily Toll
   CH3_TREATED_HEAL_MULT: 3,
@@ -53,7 +52,8 @@ export const CONFIG = Object.freeze({
   HYGIENE_START: 85,
 
   // Cargo
-  GOBAG_SLOTS: 6,
+  GOBAG_COLS: 4,
+  GOBAG_ROWS: 2,
 
   // Random hazard
   OOPSIE_RATE: 0.001,

@@ -313,7 +313,7 @@ export function resolveCapture(state, choice) {
 
   if (cap.type === 'city_jail') {
     if (choice === 'pay') {
-      const removed = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+      const removed = state.cargo.goBag.items.shift()?.id || state.cargo.trunk.items.shift()?.id;
       if (!removed) {
         return { ok: false, reason: 'No cargo to barter for bail.' };
       }

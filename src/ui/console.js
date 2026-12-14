@@ -9,11 +9,12 @@ import { CHECKPOINT, ZONES } from '../data/zones.js';
 import { getBarterValue, getTrunkCapacity, isItemFavored } from '../engine/cargo.js';
 import { getProtectionStats } from '../engine/channels.js';
 import { FALLBACK_SILHOUETTE_SVG, iconSvg, renderDossierPortraitSvg } from './icons.js';
+import { renderGridContainer, renderInventoryOverlays, renderPaperDollSvg } from './inventory_ui.js';
 
 export function renderConsole(state, uiState, dispatch) {
   renderDossierCol(state, dispatch);
   renderTacticalCol(state, uiState, dispatch);
-  renderLogCol(state);
+  renderLogCol(state, uiState, dispatch);
 }
 
 function renderDossierCol(state, dispatch) {
@@ -28,7 +29,7 @@ function renderDossierCol(state, dispatch) {
   const woundsHtml = state.channels.ch3.length === 0
     ? '<div class="muted-note">No active injuries.</div>'
     : state.channels.ch3.map((w) => `
-        <button type="button" class="wound-tag ${w.treated ? 'is-treated' : ''}" data-action="click-wound" data-uid="${w.uid}" title="Click to treat in Gear">
+        <button type="button" class="wound-tag ${w.treated ? 'is-treated' : ''}" data-action="click-wound" data-uid="${w.uid}" title="${w.treated ? 'Treated' : `Needs ${w.requiredTreatment}`}">
           <span>${w.name}</span>
           <span>${w.treated ? 'TREATED' : w.requiredTreatment.toUpperCase()}</span>
         </button>
@@ -37,33 +38,22 @@ function renderDossierCol(state, dispatch) {
   el.innerHTML = `
     <div class="col-header">
       <span>Survivor Dossier</span>
-      <span>REP ${(state.reputation[ZONES[state.world.zoneId]?.faction] || 0)}</span>
     </div>
     <div class="dossier-layout">
       <div class="dossier-top">
         <div class="portrait-card">${portraitHtml}</div>
         <div class="dossier-meta">
           <div class="outfit-tag">${outfit.tagLabel || outfit.name}</div>
-          <div class="prot-grid">
-            <div class="prot-cell">COLD <b>${Math.round(prot.coldProt * 100)}%</b></div>
-            <div class="prot-cell">HEAT <b>${Math.round(prot.heatProt * 100)}%</b></div>
-            <div class="prot-cell">SPORE <b>${Math.round(prot.sporeProt * 100)}%</b></div>
-            <div class="prot-cell">ARMOR <b>${prot.armor}</b></div>
-          </div>
-          <div class="muted-note" style="font-family:var(--font-mono);font-size:0.68rem;">
-            BAG ${state.cargo.goBag.length}/${CONFIG.GOBAG_SLOTS} · TRUNK ${state.cargo.trunk.length}/${getTrunkCapacity(state)}
-          </div>
         </div>
       </div>
 
       <div id="status-strip" aria-label="Survivor Telemetry"></div>
 
-      <div class="wound-list">${woundsHtml}</div>
-
-      <div class="dossier-actions">
-        <button type="button" class="dossier-btn" data-action="open-gear">GEAR [I]</button>
-        <button type="button" class="dossier-btn" data-action="open-rig">RIG</button>
+      <div class="dossier-equip-wrap">
+        ${renderPaperDollSvg(state)}
       </div>
+
+      ${state.channels.ch3.length > 0 ? `<div class="wound-list">${woundsHtml}</div>` : ''}
     </div>
   `;
 
@@ -76,15 +66,16 @@ function renderDossierCol(state, dispatch) {
       dispatch({ type: 'openModal', modal: 'gear', highlightTreat: w?.requiredTreatment || null, woundUid: uid });
     });
   });
+  el.querySelectorAll('[data-unequip]').forEach((slotEl) => {
+    slotEl.addEventListener('click', () => dispatch({ type: 'unequipSlot', slot: slotEl.dataset.unequip }));
+  });
 }
 
 function renderTacticalCol(state, uiState, dispatch) {
   const el = document.getElementById('tactical-col');
   if (!el) return;
 
-  const banner = uiState.notice
-    ? `<div class="inline-msg">${uiState.notice}</div>`
-    : '';
+  const banner = '';
 
   if (state.mode === 'cruise') {
     renderCruiseDeck(el, state, banner, dispatch);
@@ -117,29 +108,67 @@ function renderCruiseDeck(el, state, banner, dispatch) {
     </div>
   `).join('');
 
-  const driveCost = veh.id === 'rusty_trike'
-    ? `${CONFIG.MINS_PER_TRAVEL}m · -${veh.pedalCh1PerArea} STAMINA · -${Math.round(veh.hullWearPerArea * zone.hullWearMult)} HULL`
-    : `${CONFIG.MINS_PER_TRAVEL}m · -${veh.fuelPerArea} FUEL · -${Math.round(veh.hullWearPerArea * zone.hullWearMult)} HULL`;
+  const driveCost = veh.maxFuel <= 0
+    ? `${CONFIG.MINS_PER_TRAVEL}m · -${veh.pedalCh1PerArea} STAMINA`
+    : `${CONFIG.MINS_PER_TRAVEL}m · -${veh.fuelPerArea} FUEL`;
 
-  const canDrive = veh.id === 'rusty_trike' || (state.vehicle.fuel >= veh.fuelPerArea && state.vehicle.hull > 0);
+  const canDrive = veh.maxFuel <= 0 || (state.vehicle.fuel >= veh.fuelPerArea && state.vehicle.hull > 0);
+
+  const driveCardHtml = `
+    <div class="poi-card">
+      <div>
+        <div class="poi-head">
+          <span class="poi-title">${iconSvg('road')}${state.vehicle.id === 'on_foot' ? 'KEEP WALKING' : 'KEEP DRIVING'}</span>
+          <span class="risk-tag">${driveCost}</span>
+        </div>
+        <p class="poi-tell">${clue ? `Landmark ahead (${clue.areasRemaining} areas).` : `Press on toward the next stretch of ${zone.name}.`}</p>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="dossier-btn btn-sm" data-drive="forward" ${canDrive ? '' : 'disabled'}>${state.vehicle.id === 'on_foot' ? 'WALK FORWARD [SPACE]' : 'DRIVE FORWARD [SPACE]'}</button>
+        ${clue ? `<button type="button" class="dossier-btn btn-sm" data-drive="landmark">LANDMARK (${clue.areasRemaining})</button>` : ''}
+      </div>
+    </div>
+  `;
+
+  const campCardHtml = `
+    <div class="poi-card">
+      <div>
+        <div class="poi-head">
+          <span class="poi-title">${iconSvg('camp')}SETUP CAMP</span>
+          <span class="risk-tag">30M</span>
+        </div>
+        <p class="poi-tell">Pitch camp off the shoulder to rest and tend gear.</p>
+      </div>
+      <button type="button" class="dossier-btn btn-sm" data-road-act="camp">SETUP CAMP (30m)</button>
+    </div>
+  `;
+
+  const scavengeCardHtml = `
+    <div class="poi-card">
+      <div>
+        <div class="poi-head">
+          <span class="poi-title">${iconSvg('wrench')}SCAVENGE AREA</span>
+          <span class="risk-tag">35M</span>
+        </div>
+        <p class="poi-tell">Comb nearby wrecks and ditches for supplies or salvage.</p>
+      </div>
+      <button type="button" class="dossier-btn btn-sm" data-road-act="scavenge">SCAVENGE (35m)</button>
+    </div>
+  `;
 
   el.innerHTML = `
     <div class="col-header">
-      <span>Road Radar · ${zone.name}</span>
-      <span>${state.allies.length ? `${state.allies.length} ALLY` : 'SOLO'}</span>
+      <span>Road Radar</span>
     </div>
     <div class="deck-wrap">
       <div class="deck-scroll">
         ${banner}
-        <div class="poi-grid">${poisHtml}</div>
-        ${!canDrive ? `<div class="inline-msg">Rig cannot drive (check fuel or hull in RIG modal, or abandon to Rusty Trike).</div>` : ''}
-      </div>
-      <div class="deck-footer">
-        ${clue ? `<button type="button" class="dossier-btn btn-primary" data-drive="landmark">HEAD TO LANDMARK (${clue.areasRemaining})</button>` : ''}
-        <button type="button" class="dossier-btn btn-primary ignition-btn" data-drive="forward" ${canDrive ? '' : 'disabled'}>
-          <span>DRIVE FORWARD [SPACE]</span>
-          <span class="ignition-cost">${driveCost}</span>
-        </button>
+        <div class="poi-grid">
+          <div class="poi-col">${poisHtml}</div>
+          <div class="poi-col"></div>
+          <div class="poi-col">${driveCardHtml}${campCardHtml}${scavengeCardHtml}</div>
+        </div>
+        ${!canDrive ? `<div class="inline-msg">Rig cannot drive (check fuel or status in RIG modal, or abandon to On Foot).</div>` : ''}
       </div>
     </div>
   `;
@@ -147,6 +176,8 @@ function renderCruiseDeck(el, state, banner, dispatch) {
   el.querySelectorAll('[data-pull]').forEach((btn) => {
     btn.addEventListener('click', () => dispatch({ type: 'pullOver', index: Number(btn.dataset.pull) }));
   });
+  el.querySelector('[data-road-act="camp"]')?.addEventListener('click', () => dispatch({ type: 'campRoad' }));
+  el.querySelector('[data-road-act="scavenge"]')?.addEventListener('click', () => dispatch({ type: 'scavengeRoad' }));
   el.querySelector('[data-drive="forward"]')?.addEventListener('click', () => dispatch({ type: 'driveForward', landmark: false }));
   el.querySelector('[data-drive="landmark"]')?.addEventListener('click', () => dispatch({ type: 'driveForward', landmark: true }));
 }
@@ -187,7 +218,7 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
           ${actions.includes('barter') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'barter' ? 'btn-primary' : ''}" data-sub="barter">BARTER</button>` : ''}
           ${actions.includes('scavenge') ? `<button type="button" class="dossier-btn btn-sm" data-stop-act="scavenge" ${stop.scavenged ? 'disabled' : ''}>${stop.scavenged ? 'SCAVENGED' : 'SCAVENGE (20m)'}</button>` : ''}
           ${actions.includes('services') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'services' ? 'btn-primary' : ''}" data-sub="services">SERVICES</button>` : ''}
-          ${actions.includes('rest') ? `<button type="button" class="dossier-btn btn-sm" data-stop-act="rest" ${stop.rested ? 'disabled' : ''}>${stop.rested ? 'RESTED' : 'REST (7h)'}</button>` : ''}
+          ${actions.includes('rest') ? (stop.rested ? `<button type="button" class="dossier-btn btn-sm" disabled>RESTED</button>` : `<button type="button" class="dossier-btn btn-sm" data-stop-rest="1">REST 1h</button><button type="button" class="dossier-btn btn-sm" data-stop-rest="3">REST 3h</button><button type="button" class="dossier-btn btn-sm" data-stop-rest="7">REST 7h</button>`) : ''}
           ${actions.includes('raid') && stop.defenders?.length ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-stop-act="raid" ${stop.raided ? 'disabled' : ''}>${stop.raided ? 'CLEARED' : 'RAID'}</button>` : ''}
         </div>
         ${bodyHtml}
@@ -202,7 +233,7 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
     b.addEventListener('click', () => dispatch({ type: 'setStopSubView', sub: b.dataset.sub }));
   });
   el.querySelector('[data-stop-act="scavenge"]')?.addEventListener('click', () => dispatch({ type: 'scavenge' }));
-  el.querySelector('[data-stop-act="rest"]')?.addEventListener('click', () => dispatch({ type: 'restStop' }));
+  el.querySelectorAll('[data-stop-rest]').forEach((b) => b.addEventListener('click', () => dispatch({ type: 'restStop', hours: Number(b.dataset.stopRest) })));
   el.querySelector('[data-stop-act="raid"]')?.addEventListener('click', () => dispatch({ type: 'startRaid' }));
   el.querySelector('[data-stop-act="leave"]')?.addEventListener('click', () => dispatch({ type: 'leaveStop' }));
 
@@ -419,11 +450,10 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
     tabHtml = `
       <div class="barter-grid">
         <div class="barter-col">
-          <div class="equip-slot-label">Settlement Requisition (Union Rep)</div>
+          <div class="equip-slot-label">Settlement Requisition</div>
           ${CHECKPOINT.marketStock.map((id) => {
             const it = ITEMS[id];
-            const repCost = Math.max(2, Math.round(it.baseValue / 5));
-            return `<div class="barter-row" data-cp-buy="${id}"><span>${it.name}</span><span>${repCost} REP</span></div>`;
+            return `<div class="barter-row" data-cp-buy="${id}"><span>${it.name}</span><span>TAKE</span></div>`;
           }).join('')}
         </div>
         <div class="barter-col">
@@ -451,14 +481,12 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
           <button type="button" class="dossier-btn btn-sm" data-cp-act="repair">REPAIR HULL TO 100%</button>
           <button type="button" class="dossier-btn btn-sm" data-cp-act="refuel">FILL FUEL TANK</button>
         </div>
-        <div class="equip-slot-label">Chassis Upgrades (Union Rep · Trade-in applied)</div>
+        <div class="equip-slot-label">Chassis Upgrades</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${VEHICLE_ORDER.filter((vid) => vid !== 'rusty_trike').map((vid) => {
             const v = VEHICLES[vid];
-            const net = Math.max(0, v.costCredits - tradeIn);
-            const repCost = Math.max(4, Math.round(net / 10));
             const isCurrent = state.vehicle.id === vid;
-            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${repCost} REP · ${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
+            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
           }).join('')}
         </div>
       </div>
@@ -498,24 +526,26 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
   el.querySelectorAll('[data-cp-upgrade]').forEach((b) => b.addEventListener('click', () => dispatch({ type: 'checkpointAction', action: 'upgrade_vehicle', vehicleId: b.dataset.cpUpgrade })));
 }
 
-function renderLogCol(state) {
+function renderLogCol(state, uiState, dispatch) {
   const el = document.getElementById('log-col');
   if (!el) return;
 
+  const pocketCols = state.equip.tool ? 1 : 2;
+  const pocketNote = state.equip.tool ? ' (1×1 · Hip Slot Active)' : ' (2×1)';
+
   el.innerHTML = `
     <div class="col-header">
-      <span>Field Log</span>
-      <span>${state.log.length} ENTRIES</span>
+      <span>Grid Pack</span>
     </div>
-    <div class="log-list">
-      ${state.log.map((entry) => `
-        <div class="log-entry cat-${entry.category}">
-          <span class="log-time">${entry.hhmm}</span>
-          <span>${entry.text}</span>
-        </div>
-      `).join('')}
+    <div class="deck-scroll" style="padding:8px;display:flex;flex-direction:column;gap:8px;">
+      <div class="equip-slot-label">Pockets${pocketNote}</div>
+      ${renderGridContainer('pockets', { cols: pocketCols, rows: 1, items: state.cargo.pockets?.items || [] })}
+      ${state.cargo.goBag.cols > 0 ? `<div class="equip-slot-label">Go-Bag (${state.cargo.goBag.cols}×${state.cargo.goBag.rows})</div>${renderGridContainer('goBag', state.cargo.goBag)}` : '<div class="muted-note">No backpack equipped.</div>'}
+      ${state.cargo.trunk.cols > 0 ? `<div class="equip-slot-label">Trunk (${state.cargo.trunk.cols}×${state.cargo.trunk.rows})</div>${renderGridContainer('trunk', state.cargo.trunk)}` : '<div class="muted-note">No trunk on foot.</div>'}
     </div>
   `;
+
+  renderInventoryOverlays(state, uiState, dispatch);
 }
 
 window.__FALLBACK_SILHOUETTE__ = FALLBACK_SILHOUETTE_SVG;

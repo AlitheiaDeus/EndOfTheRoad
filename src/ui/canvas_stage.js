@@ -415,6 +415,15 @@ export class StageRenderer {
   }
 
   drawVehicle(ctx, x, y, vehicleId, nightFactor, moving) {
+    if (vehicleId === 'on_foot') {
+      const bob = moving ? Math.abs(Math.sin(this.time * 7)) * 2.5 : 0;
+      if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
+        const sw = Math.round(86 * 0.44);
+        const sh = Math.round(190 * 0.44);
+        ctx.drawImage(this.survivorSprite, x - sw * 0.5, y - sh + 4 - bob, sw, sh);
+      }
+      return;
+    }
     const veh = VEHICLES[vehicleId] || VEHICLES.rusty_trike;
     const sprite = this.vehicleSprites[veh.id];
     const bounce = moving ? Math.sin(this.time * 5) * 0.45 : 0;

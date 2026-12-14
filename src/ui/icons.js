@@ -113,7 +113,7 @@ export function renderDossierPortraitSvg(equip = {}) {
       <path d="M42 68l32 58" stroke="#090A08" stroke-width="1.5"/>
       <rect x="57" y="76" width="6" height="9" fill="#928E82" stroke="#090A08" stroke-width="1.2"/>
       ${renderHeadgearSvg(pal.hat, equip.mask)}
-      ${renderWeaponSvg(equip.weapon)}
+      ${renderWeaponSvg(equip.weapon || equip.sidearm || equip.melee)}
     </svg>`;
 }
 
@@ -137,7 +137,7 @@ export function renderPaperDollSvg(equip = {}) {
       <!-- Head shifted into 140px center -->
       <g transform="translate(10, 4)">
         ${renderHeadgearSvg(pal.hat, equip.mask)}
-        ${renderWeaponSvg(equip.weapon)}
+        ${renderWeaponSvg(equip.weapon || equip.sidearm || equip.melee)}
       </g>
       ${equip.tool === 'canvas_tarp' ? '<rect x="96" y="70" width="14" height="30" fill="#6E8F52" stroke="#090A08" stroke-width="1.6"/>' : ''}
     </svg>`;
@@ -185,8 +185,7 @@ export function getStatusInstruments(state) {
       tone: ch2Band === 'calm' ? 'tone-ok' : ch2Band === 'mild' ? 'tone-cold' : ch2Band === 'moderate' ? 'tone-warn' : 'tone-crit',
       title: `Acute Stress · ${ch2Val}/100 (${ch2Band.toUpperCase()})`,
       lines: [
-        `Pain ${Math.round(ch2.pain)} · Temp ${Math.round(ch2.temperature)}`,
-        `Bladder ${Math.round(ch2.bladder)} · Shock ${Math.round(ch2.shock)}`,
+        `Pain ${Math.round(ch2.pain)} · Temp ${Math.round(ch2.temperature)} · Shock ${Math.round(ch2.shock)}`,
         ch2Val >= 50 ? 'Spillover draining Stamina & Morale' : 'Below spillover threshold',
       ],
     },
@@ -225,9 +224,9 @@ export function getStatusInstruments(state) {
     {
       key: 'vehicle',
       icon: 'truck',
-      value: `${hullPct}%`,
-      tone: hullPct >= 60 ? 'tone-ok' : hullPct >= 30 ? 'tone-warn' : 'tone-crit',
-      title: `${vehDef.name} · Hull ${state.vehicle.hull}/${vehDef.maxHull}`,
+      value: state.vehicle.id === 'on_foot' ? 'FOOT' : (state.vehicle.hull > 0 ? 'OK' : 'BRKN'),
+      tone: state.vehicle.id === 'on_foot' ? 'tone-warn' : (state.vehicle.hull > 0 ? 'tone-ok' : 'tone-crit'),
+      title: `${vehDef.name} · ${state.vehicle.id === 'on_foot' ? 'On Foot' : (state.vehicle.hull > 0 ? 'Operational' : 'Broken')}`,
       lines: [
         vehDef.maxFuel > 0 ? `Fuel: ${state.vehicle.fuel}/${vehDef.maxFuel}` : 'Pedal powered (uses Stamina)',
         vehDef.shelter ? 'Enclosed Shelter: safe road sleep' : 'Exposed chassis: rough sleep risk',

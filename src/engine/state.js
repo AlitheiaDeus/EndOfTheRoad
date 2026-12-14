@@ -7,6 +7,7 @@ import { ZONES, ZONE_ORDER } from '../data/zones.js';
 import { STOPS } from '../data/stops.js';
 import { ITEMS } from '../data/items.js';
 import { pick, shuffle } from './rng.js';
+import { addItem } from './cargo.js';
 
 export function formatClock(totalMinutes) {
   const mins = Math.max(0, Math.floor(Number(totalMinutes) || 0));
@@ -118,9 +119,8 @@ export function createInitialState(seed = 1337) {
       ch2: {
         pain: 0,
         temperature: 4,
-        bladder: 8,
         shock: 0,
-        total: 12,
+        total: 4,
         criticalMinutes: 0,
       },
       ch3: [], // [{ uid, id, name, severity, minutesRemaining, treated, ch1CapPenalty, painLeak, requiredTreatment }]
@@ -133,12 +133,37 @@ export function createInitialState(seed = 1337) {
       hull: 95,
     },
     cargo: {
-      goBag: ['field_bandage', 'ration_pack', 'clean_water', 'hand_warmer'],
-      trunk: ['fuel_can', 'scrap_parts', 'canvas_tarp', 'antiseptic_vial'],
+      pockets: {
+        cols: 2,
+        rows: 1,
+        items: [],
+      },
+      goBag: {
+        cols: CONFIG.GOBAG_COLS,
+        rows: CONFIG.GOBAG_ROWS,
+        items: [
+          { uid: 1, id: 'field_bandage', x: 0, y: 0, w: 1, h: 1, rotated: false },
+          { uid: 2, id: 'ration_pack', x: 1, y: 0, w: 2, h: 1, rotated: false },
+          { uid: 3, id: 'hand_warmer', x: 3, y: 0, w: 1, h: 1, rotated: false },
+          { uid: 4, id: 'clean_water', x: 0, y: 1, w: 2, h: 1, rotated: false },
+          { uid: 5, id: 'antiseptic_vial', x: 2, y: 1, w: 1, h: 1, rotated: false },
+        ],
+      },
+      trunk: {
+        cols: moped.trunkCols || 5,
+        rows: moped.trunkRows || 2,
+        items: [
+          { uid: 6, id: 'fuel_can', x: 0, y: 0, w: 2, h: 2, rotated: false },
+          { uid: 7, id: 'scrap_parts', x: 2, y: 0, w: 2, h: 2, rotated: false },
+          { uid: 8, id: 'soap_bar', x: 4, y: 0, w: 1, h: 1, rotated: false },
+        ],
+      },
     },
     equip: {
       outfit: 'outfit_scavenger',
-      weapon: 'fire_axe',
+      weapon: null,
+      melee: 'fire_axe',
+      backpack: 'pack_gobag',
       mask: null,
       tool: null,
     },
@@ -151,6 +176,7 @@ export function createInitialState(seed = 1337) {
     allies: [], // [{ name, hp, maxHp, atk }]
     raid: null,
     capture: null,
+    lootBox: null,
     stats: {
       stopsVisited: 0,
       raidsWon: 0,
@@ -165,8 +191,8 @@ export function createInitialState(seed = 1337) {
   return state;
 }
 
-function isValidItemList(list) {
-  return Array.isArray(list) && list.every((id) => typeof id === 'string' && Boolean(ITEMS[id]));
+function isValidItemList(grid) {
+  return Boolean(grid && Array.isArray(grid.items) && grid.items.every((entry) => entry && typeof entry.id === 'string' && Boolean(ITEMS[entry.id])));
 }
 
 export function validateAndMigrateState(raw) {
@@ -196,6 +222,32 @@ export function validateAndMigrateState(raw) {
   }
   if (!Array.isArray(clone.world.pois) || clone.world.pois.length === 0) {
     buildAreaPois(clone);
+  }
+  if (!clone.cargo.pockets || !Array.isArray(clone.cargo.pockets.items)) {
+    clone.cargo.pockets = { cols: clone.equip?.tool ? 1 : 2, rows: 1, items: [] };
+  } else {
+    clone.cargo.pockets.cols = clone.equip?.tool ? 1 : 2;
+    clone.cargo.pockets.rows = 1;
+  }
+  if (clone.lootBox === undefined) clone.lootBox = null;
+  if (clone.equip.weapon && ITEMS[clone.equip.weapon]?.slot === 'melee' && !clone.equip.melee) {
+    clone.equip.melee = clone.equip.weapon;
+    clone.equip.weapon = null;
+  }
+  if (!clone.equip.backpack) {
+    clone.cargo.goBag.cols = 0;
+    clone.cargo.goBag.rows = 0;
+  } else if (clone.equip.backpack === 'pack_gobag' && clone.cargo.goBag.rows > CONFIG.GOBAG_ROWS) {
+    clone.cargo.goBag.rows = CONFIG.GOBAG_ROWS;
+    const kept = [];
+    for (const entry of clone.cargo.goBag.items) {
+      if (entry.y + entry.h <= clone.cargo.goBag.rows && entry.x + entry.w <= clone.cargo.goBag.cols) {
+        kept.push(entry);
+      } else {
+        addItem(clone, entry.id, 'trunk');
+      }
+    }
+    clone.cargo.goBag.items = kept;
   }
   return clone;
 }

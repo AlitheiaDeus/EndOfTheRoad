@@ -161,7 +161,7 @@ function renderRigModal(state) {
           </div>
           <p class="poi-tell">${veh.desc}</p>
           <div class="subview-box" style="font-family:var(--font-mono);font-size:0.78rem;">
-            <div>HULL: <b>${state.vehicle.hull} / ${veh.maxHull}</b></div>
+            <div>STATUS: <b>${state.vehicle.id === 'on_foot' ? 'ON FOOT' : (state.vehicle.hull > 0 ? 'OPERATIONAL' : 'BROKEN')}</b></div>
             <div>FUEL: <b>${veh.maxFuel > 0 ? `${state.vehicle.fuel} / ${veh.maxFuel}` : 'NONE (PEDAL)'}</b></div>
             <div>TRUNK SLOTS: <b>${veh.trunkSlots}</b> · SHELTER: <b>${veh.shelter ? 'YES' : 'NO'}</b></div>
           </div>
