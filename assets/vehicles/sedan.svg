@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -154 515 160" width="515" height="160">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-sedan">
+            <!-- Ground Shadow -->
+            <ellipse cx="248" cy="0" rx="238" ry="6" fill="#1E2024" opacity="0.2" />
+
+            <!-- Strapped Spare Tire on Trunk Lid -->
+            <g transform="translate(56, -104) rotate(-8)">
+              <rect x="-24" y="-10" width="48" height="16" rx="4" fill="#2E3136" stroke="#1E2024" stroke-width="1.8" />
+              <line x1="-10" y1="-10" x2="-10" y2="6" stroke="#575A60" stroke-width="2" />
+              <line x1="10" y1="-10" x2="10" y2="6" stroke="#575A60" stroke-width="2" />
+            </g>
+
+            <!-- Main Sedan Body Silhouette (Olive Drab) -->
+            <path d="M 14 -44
+                     L 18 -86
+                     L 30 -96
+                     L 112 -98
+                     L 164 -138
+                     Q 225 -144 294 -138
+                     L 354 -98
+                     L 468 -90
+                     Q 484 -86 486 -66
+                     L 486 -42
+                     L 464 -34
+                     L 436 -34
+                     A 34 34 0 0 0 368 -34
+                     L 142 -34
+                     A 34 34 0 0 0 74 -34
+                     L 22 -34 Z"
+                  fill="url(#grad-olive)" stroke="#1E2024" stroke-width="2.2" stroke-linejoin="round" />
+
+            <!-- Lower Rocker Panel & Rust/Mud Weathering -->
+            <path d="M 142 -34 L 368 -34 L 368 -42 L 142 -42 Z" fill="#4A4E3B" stroke="#1E2024" stroke-width="1.4" />
+            <path d="M 28 -44 Q 55 -52 72 -36 L 20 -36 Z" fill="#7A4B32" opacity="0.55" />
+            <path d="M 438 -36 Q 456 -48 484 -42 L 464 -34 Z" fill="#7A4B32" opacity="0.55" />
+
+            <!-- Cabin Windows (Tinted Dark Slate) -->
+            <path d="M 126 -98 L 168 -131 L 234 -132 L 234 -98 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <path d="M 244 -98 L 244 -132 L 290 -131 L 340 -98 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <!-- Window Glare Highlights -->
+            <path d="M 174 -126 L 192 -126 L 166 -102 L 154 -102 Z" fill="#FFFFFF" opacity="0.14" />
+            <path d="M 252 -126 L 268 -126 L 248 -102 L 246 -102 Z" fill="#FFFFFF" opacity="0.14" />
+
+            <!-- Door Seams, Handles & Side Mirror -->
+            <path d="M 152 -96 L 148 -44 M 239 -132 L 239 -44 M 336 -96 L 342 -44" fill="none" stroke="#1E2024" stroke-width="1.5" />
+            <rect x="174" y="-84" width="14" height="4" rx="1.5" fill="#2E3136" stroke="#1E2024" stroke-width="1" />
+            <rect x="256" y="-84" width="14" height="4" rx="1.5" fill="#2E3136" stroke="#1E2024" stroke-width="1" />
+            <!-- Side Mirror -->
+            <path d="M 328 -99 L 340 -106 L 344 -96 L 328 -95 Z" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+
+            <!-- Duct Tape Patch on Front Fender -->
+            <rect x="352" y="-76" width="18" height="5" transform="rotate(-24 352 -76)" fill="#A6A39B" stroke="#1E2024" stroke-width="0.9" />
+
+            <!-- Headlight, Taillight & Push Bar -->
+            <path d="M 472 -84 L 485 -81 L 485 -68 L 470 -69 Z" fill="#E6E2D3" stroke="#1E2024" stroke-width="1.5" />
+            <path d="M 16 -84 L 26 -84 L 25 -68 L 15 -69 Z" fill="#9E3B33" stroke="#1E2024" stroke-width="1.5" />
+            <!-- Front Steel Push Bar -->
+            <path d="M 482 -76 L 494 -76 L 494 -38 L 478 -38" fill="none" stroke="#2E3136" stroke-width="4" stroke-linejoin="round" />
+            <line x1="484" y1="-58" x2="494" y2="-58" stroke="#2E3136" stroke-width="3" />
+
+            <!-- Spare Tire Tie-Down Strap -->
+            <path d="M 48 -98 L 42 -66" stroke="#3C3F44" stroke-width="2.5" />
+
+            <!-- Rear Wheel (center at x=108, y=-33, r=33) -->
+            <g transform="translate(108, -33)">
+              <circle r="33" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="20" fill="#7D8085" stroke="#1E2024" stroke-width="1.8" />
+              <circle r="14" fill="#575A60" stroke="#1E2024" stroke-width="1.2" />
+              <circle r="5" fill="#2E3136" />
+            </g>
+
+            <!-- Front Wheel (center at x=402, y=-33, r=33) -->
+            <g transform="translate(402, -33)">
+              <circle r="33" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="20" fill="#7D8085" stroke="#1E2024" stroke-width="1.8" />
+              <circle r="14" fill="#575A60" stroke="#1E2024" stroke-width="1.2" />
+              <circle r="5" fill="#2E3136" />
+            </g>
+          </g>
+</svg>

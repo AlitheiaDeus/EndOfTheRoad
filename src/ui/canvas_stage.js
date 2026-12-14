@@ -3,6 +3,7 @@
  * Supports 60 FPS multi-layer parallax Cruise Mode and illustrated Stop / Checkpoint / Raid backdrops.
  */
 import { formatClock } from '../engine/state.js';
+import { VEHICLES } from '../data/vehicles.js';
 import { ZONES } from '../data/zones.js';
 
 export class StageRenderer {
@@ -11,6 +12,14 @@ export class StageRenderer {
     this.ctx = canvas.getContext('2d');
     this.scroll = 0;
     this.time = 0;
+    this.vehicleSprites = {};
+    for (const veh of Object.values(VEHICLES)) {
+      if (veh.svgAsset && typeof Image !== 'undefined') {
+        const img = new Image();
+        img.src = veh.svgAsset;
+        this.vehicleSprites[veh.id] = img;
+      }
+    }
     this.particles = Array.from({ length: 55 }, (_, i) => ({
       x: (i * 73) % 1000,
       y: (i * 137) % 500,
@@ -251,85 +260,49 @@ export class StageRenderer {
   }
 
   drawVehicle(ctx, x, y, vehicleId, nightFactor, moving) {
+    const veh = VEHICLES[vehicleId] || VEHICLES.rusty_trike;
+    const sprite = this.vehicleSprites[veh.id];
     const bounce = moving ? Math.sin(this.time * 18) * 1.4 : 0;
     const vy = y + bounce;
 
+    // True-to-scale stage factor (1m = 100 SVG px * 0.44)
+    const scale = 0.44;
+    const drawW = Math.round(veh.widthPx * scale);
+    const drawH = Math.round(veh.heightPx * scale);
+
     ctx.save();
     // Headlight cone at dusk/night
-    if (nightFactor > 0.35 && vehicleId !== 'rusty_trike') {
-      const cone = ctx.createLinearGradient(x + 36, vy - 14, x + 280, vy + 10);
+    if (nightFactor > 0.35 && veh.maxFuel > 0) {
+      const lx = x + drawW * 0.45;
+      const ly = vy - drawH * 0.38;
+      const cone = ctx.createLinearGradient(lx, ly, lx + 260, ly + 22);
       cone.addColorStop(0, 'rgba(217, 155, 38, 0.42)');
       cone.addColorStop(1, 'rgba(217, 155, 38, 0)');
       ctx.fillStyle = cone;
       ctx.beginPath();
-      ctx.moveTo(x + 36, vy - 18);
-      ctx.lineTo(x + 290, vy - 55);
-      ctx.lineTo(x + 290, vy + 24);
+      ctx.moveTo(lx, ly - 6);
+      ctx.lineTo(lx + 270, ly - 44);
+      ctx.lineTo(lx + 270, ly + 36);
       ctx.closePath();
       ctx.fill();
     }
 
-    ctx.strokeStyle = '#090A08';
-    ctx.lineWidth = 2;
-
-    if (vehicleId === 'camper_van') {
-      // Camper Van silhouette
-      ctx.fillStyle = '#5c6650';
-      ctx.fillRect(x - 56, vy - 48, 108, 36);
-      ctx.fillStyle = '#3b4235';
-      ctx.fillRect(x + 26, vy - 38, 22, 14); // cab window
-      ctx.fillStyle = '#928E82';
-      ctx.fillRect(x - 42, vy - 38, 28, 12); // bunk window
-      ctx.fillStyle = '#D99B26';
-      ctx.fillRect(x - 56, vy - 20, 108, 4); // trim stripe
-      ctx.strokeRect(x - 56, vy - 48, 108, 36);
-      this.drawWheel(ctx, x - 34, vy - 10, 12, moving);
-      this.drawWheel(ctx, x + 32, vy - 10, 12, moving);
-    } else if (vehicleId === 'delivery_moped') {
-      // Delivery Moped + rear box + canopy
-      ctx.fillStyle = '#8b5e2b';
-      ctx.fillRect(x - 32, vy - 34, 24, 18); // rear cargo box
-      ctx.strokeRect(x - 32, vy - 34, 24, 18);
-      ctx.fillStyle = '#6E8F52';
-      ctx.beginPath();
-      ctx.moveTo(x - 16, vy - 18);
-      ctx.lineTo(x + 26, vy - 18);
-      ctx.lineTo(x + 18, vy - 36);
-      ctx.lineTo(x - 8, vy - 36);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Rider silhouette
-      ctx.fillStyle = '#252A21';
-      ctx.fillRect(x - 4, vy - 44, 12, 20);
-      ctx.beginPath();
-      ctx.arc(x + 2, vy - 49, 6, 0, Math.PI * 2);
-      ctx.fill();
-      this.drawWheel(ctx, x - 20, vy - 10, 10, moving);
-      this.drawWheel(ctx, x + 22, vy - 10, 10, moving);
+    if (sprite && sprite.complete && sprite.naturalWidth > 0) {
+      ctx.drawImage(sprite, x - drawW * 0.5, vy - drawH + 4, drawW, drawH);
     } else {
-      // Rusty Trike
-      ctx.strokeStyle = '#928E82';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x - 24, vy - 12);
-      ctx.lineTo(x + 18, vy - 12);
-      ctx.lineTo(x + 12, vy - 30);
-      ctx.moveTo(x - 10, vy - 12);
-      ctx.lineTo(x - 4, vy - 28);
-      ctx.stroke();
-      ctx.fillStyle = '#5a3a29';
-      ctx.fillRect(x - 26, vy - 24, 14, 10);
-      this.drawWheel(ctx, x - 22, vy - 10, 10, moving);
-      this.drawWheel(ctx, x + 18, vy - 10, 10, moving);
+      ctx.fillStyle = '#5c6650';
+      ctx.strokeStyle = '#090A08';
+      ctx.lineWidth = 2;
+      ctx.fillRect(x - drawW * 0.45, vy - drawH * 0.7, drawW * 0.9, drawH * 0.6);
+      ctx.strokeRect(x - drawW * 0.45, vy - drawH * 0.7, drawW * 0.9, drawH * 0.6);
     }
 
     // Exhaust puffs when moving on motorized rig
-    if (moving && vehicleId !== 'rusty_trike') {
+    if (moving && veh.maxFuel > 0) {
       for (let i = 0; i < 3; i++) {
         const age = ((this.time * 2.4 + i * 0.33) % 1);
-        const px = x - 44 - age * 46;
-        const py = vy - 14 - age * 14;
+        const px = x - drawW * 0.48 - age * 46;
+        const py = vy - 10 - age * 14;
         ctx.fillStyle = `rgba(146, 142, 130, ${(1 - age) * 0.35})`;
         ctx.beginPath();
         ctx.arc(px, py, 3 + age * 6, 0, Math.PI * 2);

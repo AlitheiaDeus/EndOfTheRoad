@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -168 425 174" width="425" height="174">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-hatchback">
+            <!-- Ground Shadow -->
+            <ellipse cx="202" cy="0" rx="194" ry="5.5" fill="#1E2024" opacity="0.2" />
+
+            <!-- Roof Rack & Strapped Supplies (y=-141 to -158) -->
+            <g transform="translate(96, -158)">
+              <!-- Gear Crates & Bedroll -->
+              <rect x="14" y="2" width="44" height="13" rx="2" fill="#8C7B65" stroke="#1E2024" stroke-width="1.5" />
+              <rect x="62" y="4" width="38" height="11" rx="2" fill="#6B7353" stroke="#1E2024" stroke-width="1.5" />
+              <rect x="104" y="5" width="24" height="10" rx="4" fill="#9E473B" stroke="#1E2024" stroke-width="1.5" />
+              <!-- Steel Rack Frame -->
+              <rect x="4" y="11" width="136" height="5" rx="1" fill="#2E3136" stroke="#1E2024" stroke-width="1.4" />
+              <line x1="24" y1="16" x2="20" y2="21" stroke="#1E2024" stroke-width="2.5" />
+              <line x1="122" y1="16" x2="126" y2="21" stroke="#1E2024" stroke-width="2.5" />
+            </g>
+
+            <!-- Main Hatchback Body Silhouette (Tactical Slate Blue) -->
+            <path d="M 10 -44
+                     L 16 -88
+                     L 56 -138
+                     Q 145 -143 226 -138
+                     L 284 -96
+                     L 386 -88
+                     Q 398 -84 398 -64
+                     L 398 -38
+                     L 368 -34
+                     A 32 32 0 0 0 304 -34
+                     L 114 -34
+                     A 32 32 0 0 0 50 -34
+                     L 14 -34 Z"
+                  fill="url(#grad-slate)" stroke="#1E2024" stroke-width="2.2" stroke-linejoin="round" />
+
+            <!-- Black Plastic Bumpers & Lower Trim -->
+            <rect x="6" y="-48" width="24" height="14" rx="2" fill="#2E3136" stroke="#1E2024" stroke-width="1.6" />
+            <rect x="376" y="-48" width="25" height="14" rx="2" fill="#2E3136" stroke="#1E2024" stroke-width="1.6" />
+            <line x1="114" y1="-39" x2="304" y2="-39" stroke="#2E3136" stroke-width="4" />
+
+            <!-- Rust & Scuff Accents -->
+            <path d="M 116 -44 Q 145 -50 175 -41 L 116 -41 Z" fill="#7A4B32" opacity="0.6" />
+            <path d="M 272 -44 Q 290 -52 302 -41 L 272 -41 Z" fill="#7A4B32" opacity="0.6" />
+
+            <!-- Rear Quarter Window & Front Door Window -->
+            <path d="M 32 -92 L 64 -130 L 146 -131 L 146 -93 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <path d="M 156 -93 L 156 -131 L 222 -130 L 272 -94 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <!-- Window Glare -->
+            <path d="M 70 -125 L 86 -125 L 62 -97 L 48 -97 Z" fill="#FFFFFF" opacity="0.14" />
+            <path d="M 164 -125 L 180 -125 L 160 -97 L 158 -97 Z" fill="#FFFFFF" opacity="0.14" />
+
+            <!-- Door Seam, Handle & Mirror -->
+            <path d="M 151 -131 L 151 -42 M 266 -93 L 272 -42" fill="none" stroke="#1E2024" stroke-width="1.5" />
+            <rect x="166" y="-82" width="14" height="4" rx="1.5" fill="#2E3136" stroke="#1E2024" stroke-width="1" />
+            <path d="M 258 -95 L 270 -103 L 274 -93 L 258 -92 Z" fill="#2E3136" stroke="#1E2024" stroke-width="1.5" />
+
+            <!-- Headlight & Taillight -->
+            <path d="M 384 -82 L 397 -79 L 397 -66 L 383 -67 Z" fill="#E6E2D3" stroke="#1E2024" stroke-width="1.5" />
+            <path d="M 11 -82 L 21 -82 L 20 -66 L 10 -67 Z" fill="#9E3B33" stroke="#1E2024" stroke-width="1.5" />
+
+            <!-- Rear Wheel (center at x=82, y=-31, r=31) -->
+            <g transform="translate(82, -31)">
+              <circle r="31" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="18" fill="#8C8F94" stroke="#1E2024" stroke-width="1.8" />
+              <circle r="11" fill="#575A60" stroke="#1E2024" stroke-width="1.2" />
+              <circle r="4.5" fill="#2E3136" />
+            </g>
+
+            <!-- Front Wheel (center at x=336, y=-31, r=31) -->
+            <g transform="translate(336, -31)">
+              <circle r="31" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="18" fill="#8C8F94" stroke="#1E2024" stroke-width="1.8" />
+              <circle r="11" fill="#575A60" stroke="#1E2024" stroke-width="1.2" />
+              <circle r="4.5" fill="#2E3136" />
+            </g>
+          </g>
+</svg>

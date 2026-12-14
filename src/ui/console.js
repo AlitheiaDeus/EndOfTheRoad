@@ -4,7 +4,7 @@
  */
 import { CONFIG } from '../config.js';
 import { ITEMS } from '../data/items.js';
-import { VEHICLES } from '../data/vehicles.js';
+import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, ZONES } from '../data/zones.js';
 import { getBarterValue, getTrunkCapacity, isItemFavored } from '../engine/cargo.js';
 import { getProtectionStats } from '../engine/channels.js';
@@ -452,11 +452,11 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
         </div>
         <div class="equip-slot-label">Chassis Upgrades (Trade-in applied: -${tradeIn} CR)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${['delivery_moped', 'camper_van'].map((vid) => {
+          ${VEHICLE_ORDER.filter((vid) => vid !== 'rusty_trike').map((vid) => {
             const v = VEHICLES[vid];
             const net = Math.max(0, v.costCredits - tradeIn);
             const isCurrent = state.vehicle.id === vid;
-            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `UPGRADE TO ${v.name.toUpperCase()} (${net} CR)`}</button>`;
+            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${net} CR · ${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
           }).join('')}
         </div>
       </div>

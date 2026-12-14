@@ -155,6 +155,10 @@ function renderRigModal(state) {
           <button type="button" class="dossier-btn btn-sm" data-modal-close>CLOSE [ESC]</button>
         </div>
         <div class="modal-body">
+          <div class="rig-schematic-box">
+            <img src="${veh.svgAsset}" alt="${veh.name}">
+            <span class="rig-scale-tag">${veh.lengthM.toFixed(2)}m L × ${veh.heightM.toFixed(2)}m H</span>
+          </div>
           <p class="poi-tell">${veh.desc}</p>
           <div class="subview-box" style="font-family:var(--font-mono);font-size:0.78rem;">
             <div>HULL: <b>${state.vehicle.hull} / ${veh.maxHull}</b></div>

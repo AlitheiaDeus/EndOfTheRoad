@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -345 780 351" width="780" height="351">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-rv">
+            <!-- Ground Shadow -->
+            <ellipse cx="380" cy="0" rx="370" ry="8" fill="#1E2024" opacity="0.22" />
+
+            <!-- Rear Ladder (x=6 to 22) -->
+            <g stroke="#2E3136" stroke-width="3" fill="none">
+              <path d="M 18 -312 L 10 -312 L 10 -66 L 22 -66" />
+              <line x1="10" y1="-282" x2="22" y2="-282" />
+              <line x1="10" y1="-248" x2="22" y2="-248" />
+              <line x1="10" y1="-214" x2="22" y2="-214" />
+              <line x1="10" y1="-180" x2="22" y2="-180" />
+              <line x1="10" y1="-146" x2="22" y2="-146" />
+              <line x1="10" y1="-112" x2="22" y2="-112" />
+              <line x1="10" y1="-78" x2="22" y2="-78" />
+            </g>
+
+            <!-- Roof AC Unit, Solar Panel & Luggage Rail (y=-312 to -335) -->
+            <g transform="translate(86, -335)">
+              <!-- Roof Rack & Solar Panel -->
+              <rect x="0" y="14" width="164" height="8" fill="none" stroke="#2E3136" stroke-width="2.2" />
+              <polygon points="24,18 116,6 124,18" fill="#2E4057" stroke="#1E2024" stroke-width="1.6" />
+              <!-- Roof AC Shroud -->
+              <rect x="210" y="2" width="76" height="20" rx="4" fill="#CFC8B8" stroke="#1E2024" stroke-width="1.8" />
+              <line x1="222" y1="8" x2="274" y2="8" stroke="#575A60" stroke-width="1.5" />
+              <line x1="222" y1="14" x2="274" y2="14" stroke="#575A60" stroke-width="1.5" />
+              <!-- Front Roof Vent -->
+              <rect x="336" y="8" width="44" height="14" rx="2" fill="#CFC8B8" stroke="#1E2024" stroke-width="1.6" />
+            </g>
+
+            <!-- Main Camper Coach & Over-Cab Sleeper Body (Aged Cream) -->
+            <path d="M 22 -56
+                     L 22 -304
+                     Q 24 -313 36 -313
+                     L 592 -313
+                     Q 624 -312 634 -286
+                     L 642 -246
+                     Q 642 -228 614 -226
+                     L 552 -224
+                     L 552 -56
+                     Z"
+                  fill="url(#grad-cream)" stroke="#1E2024" stroke-width="2.4" stroke-linejoin="round" />
+
+            <!-- Faded Tactical Slate-Blue Stripe & Rust Patina -->
+            <path d="M 22 -148 L 552 -148 L 552 -114 L 22 -114 Z" fill="url(#grad-slate)" opacity="0.88" />
+            <path d="M 552 -268 L 636 -268 L 632 -252 L 552 -252 Z" fill="url(#grad-slate)" opacity="0.88" />
+            <!-- Grime & Rust Streaks -->
+            <path d="M 164 -312 L 172 -242 L 184 -242 L 178 -312 Z" fill="#7A4B32" opacity="0.32" />
+            <path d="M 412 -312 L 420 -254 L 430 -254 L 424 -312 Z" fill="#7A4B32" opacity="0.32" />
+            <path d="M 22 -72 L 552 -72 L 552 -56 L 22 -56 Z" fill="#7A4B32" opacity="0.45" />
+
+            <!-- Retracted Side Awning Roller -->
+            <rect x="94" y="-294" width="388" height="11" rx="4" fill="#8C8F94" stroke="#1E2024" stroke-width="1.8" />
+
+            <!-- Camper Entry Door (x=66 to 132) -->
+            <rect x="66" y="-254" width="66" height="184" rx="3" fill="#D4CCB8" stroke="#1E2024" stroke-width="2" />
+            <rect x="78" y="-238" width="42" height="58" rx="2" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.6" />
+            <rect x="116" y="-154" width="8" height="14" rx="1" fill="#2E3136" />
+
+            <!-- Large Armored Camper Living Window with Security Bars -->
+            <rect x="248" y="-242" width="142" height="68" rx="4" fill="url(#grad-window)" stroke="#1E2024" stroke-width="2" />
+            <g stroke="#2E3136" stroke-width="2.2">
+              <line x1="248" y1="-224" x2="390" y2="-224" />
+              <line x1="248" y1="-208" x2="390" y2="-208" />
+              <line x1="248" y1="-192" x2="390" y2="-192" />
+            </g>
+
+            <!-- Over-Cab Bunk Window & Kitchen Window -->
+            <rect x="448" y="-238" width="68" height="44" rx="3" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" />
+            <path d="M 564 -288 L 618 -288 L 626 -258 L 564 -258 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="1.8" />
+
+            <!-- Under-Floor Storage Compartments & Vents -->
+            <rect x="164" y="-176" width="46" height="36" rx="2" fill="#B5AE9E" stroke="#1E2024" stroke-width="1.5" />
+            <rect x="256" y="-104" width="84" height="36" rx="2" fill="#C9C2B2" stroke="#1E2024" stroke-width="1.6" />
+            <rect x="352" y="-104" width="84" height="36" rx="2" fill="#C9C2B2" stroke="#1E2024" stroke-width="1.6" />
+            <rect x="448" y="-104" width="76" height="36" rx="2" fill="#C9C2B2" stroke="#1E2024" stroke-width="1.6" />
+
+            <!-- Front Van Cab Nose (x=548 to 746) -->
+            <path d="M 548 -52
+                     L 548 -224
+                     L 622 -224
+                     L 668 -142
+                     L 736 -124
+                     Q 748 -118 748 -92
+                     L 748 -46
+                     L 708 -42
+                     A 42 42 0 0 0 624 -42
+                     L 548 -42 Z"
+                  fill="url(#grad-cream)" stroke="#1E2024" stroke-width="2.4" stroke-linejoin="round" />
+
+            <!-- Cab Blue Stripe Continuation -->
+            <path d="M 548 -148 L 664 -148 L 674 -114 L 548 -114 Z" fill="url(#grad-slate)" opacity="0.88" />
+
+            <!-- Cab Door Window -->
+            <path d="M 564 -212 L 616 -212 L 656 -144 L 564 -144 Z" fill="url(#grad-window)" stroke="#1E2024" stroke-width="2" stroke-linejoin="round" />
+            <path d="M 576 -204 L 594 -204 L 574 -150 L 568 -150 Z" fill="#FFFFFF" opacity="0.14" />
+            <rect x="558" y="-216" width="104" height="156" rx="3" fill="none" stroke="#1E2024" stroke-width="1.6" />
+
+            <!-- Heavy Front Bumper, Headlight & Bullbar -->
+            <rect x="716" y="-64" width="38" height="20" rx="2" fill="#3C3F44" stroke="#1E2024" stroke-width="2" />
+            <path d="M 734 -116 L 758 -116 L 758 -46" fill="none" stroke="#2E3136" stroke-width="4.5" stroke-linejoin="round" />
+            <rect x="732" y="-108" width="14" height="22" rx="1.5" fill="#E6E2D3" stroke="#1E2024" stroke-width="1.6" />
+
+            <!-- Rear Bumper -->
+            <rect x="12" y="-66" width="24" height="18" rx="2" fill="#3C3F44" stroke="#1E2024" stroke-width="1.8" />
+
+            <!-- Dual Rear Wheels (centers at x=138, y=-42 and x=228, y=-42, r=42) -->
+            <g transform="translate(138, -42)">
+              <circle r="42" fill="#2E3136" stroke="#1E2024" stroke-width="2.8" />
+              <circle r="23" fill="#8C8F94" stroke="#1E2024" stroke-width="2" />
+              <circle r="14" fill="#575A60" stroke="#1E2024" stroke-width="1.5" />
+              <circle r="6" fill="#2E3136" />
+            </g>
+            <g transform="translate(228, -42)">
+              <circle r="42" fill="#2E3136" stroke="#1E2024" stroke-width="2.8" />
+              <circle r="23" fill="#8C8F94" stroke="#1E2024" stroke-width="2" />
+              <circle r="14" fill="#575A60" stroke="#1E2024" stroke-width="1.5" />
+              <circle r="6" fill="#2E3136" />
+            </g>
+
+            <!-- Front Wheel (center at x=666, y=-42, r=42) -->
+            <g transform="translate(666, -42)">
+              <circle r="42" fill="#2E3136" stroke="#1E2024" stroke-width="2.8" />
+              <circle r="23" fill="#8C8F94" stroke="#1E2024" stroke-width="2" />
+              <circle r="14" fill="#575A60" stroke="#1E2024" stroke-width="1.5" />
+              <circle r="6" fill="#2E3136" />
+            </g>
+          </g>
+</svg>

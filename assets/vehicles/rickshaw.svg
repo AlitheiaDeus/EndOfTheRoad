@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -134 275 140" width="275" height="140">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-rickshaw">
+            <!-- Ground Shadow -->
+            <ellipse cx="128" cy="0" rx="122" ry="4.5" fill="#1E2024" opacity="0.18" />
+
+            <!-- Far Rear Wheel (offset slightly for 3/4 depth readability) -->
+            <g transform="translate(56, -28)">
+              <circle r="28" fill="none" stroke="#1E2024" stroke-width="3.5" />
+              <circle r="24" fill="none" stroke="#575A60" stroke-width="1.5" />
+              <line x1="-24" y1="0" x2="24" y2="0" stroke="#575A60" stroke-width="0.8" />
+              <line x1="0" y1="-24" x2="0" y2="24" stroke="#575A60" stroke-width="0.8" />
+            </g>
+
+            <!-- Cargo Bed Chassis & Slatted Sides (x=10 to 132, y=-34 to -82) -->
+            <g>
+              <!-- Bed Floor & Lower Steel Skirt -->
+              <rect x="10" y="-52" width="122" height="18" rx="1" fill="url(#grad-rust-steel)" stroke="#1E2024" stroke-width="1.8" />
+              <!-- Rust Patina Streaks -->
+              <path d="M 18 -51 L 24 -35 L 36 -35 L 30 -51 Z" fill="#7A4B32" opacity="0.65" />
+              <path d="M 88 -51 L 94 -35 L 112 -35 L 106 -51 Z" fill="#7A4B32" opacity="0.65" />
+
+              <!-- Slatted Side Rails -->
+              <rect x="12" y="-76" width="118" height="6" fill="#8C6D53" stroke="#1E2024" stroke-width="1.5" />
+              <rect x="12" y="-65" width="118" height="6" fill="#7A5D46" stroke="#1E2024" stroke-width="1.5" />
+              <!-- Vertical Steel Posts -->
+              <rect x="10" y="-79" width="5" height="45" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+              <rect x="68" y="-79" width="5" height="45" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+              <rect x="127" y="-79" width="5" height="45" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+
+              <!-- Rolled Canvas Tarp Strapped Along Top Rail -->
+              <rect x="16" y="-84" width="108" height="11" rx="5.5" fill="#B5AB96" stroke="#1E2024" stroke-width="1.6" />
+              <ellipse cx="124" cy="-78.5" rx="3.5" ry="5.5" fill="#8C8370" stroke="#1E2024" stroke-width="1.4" />
+              <!-- Rope Ties -->
+              <line x1="34" y1="-85" x2="34" y2="-72" stroke="#594336" stroke-width="2.2" />
+              <line x1="70" y1="-85" x2="70" y2="-72" stroke="#594336" stroke-width="2.2" />
+              <line x1="106" y1="-85" x2="106" y2="-72" stroke="#594336" stroke-width="2.2" />
+            </g>
+
+            <!-- Near Rear Wheel (center at x=42, y=-28) -->
+            <g transform="translate(42, -28)">
+              <circle r="28" fill="none" stroke="#1E2024" stroke-width="4" />
+              <circle r="24" fill="none" stroke="#6E7175" stroke-width="1.8" />
+              <g stroke="#575A60" stroke-width="0.9">
+                <line x1="-24" y1="0" x2="24" y2="0" />
+                <line x1="0" y1="-24" x2="0" y2="24" />
+                <line x1="-17" y1="-17" x2="17" y2="17" />
+                <line x1="-17" y1="17" x2="17" y2="-17" />
+              </g>
+              <circle r="5.5" fill="#2E3136" stroke="#1E2024" stroke-width="1.5" />
+            </g>
+
+            <!-- Heavy-Duty Front Tricycle Frame -->
+            <g stroke="#1E2024" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="132" y1="-34" x2="162" y2="-30" />
+              <line x1="132" y1="-56" x2="152" y2="-84" />
+              <line x1="162" y1="-30" x2="150" y2="-92" />
+              <line x1="162" y1="-30" x2="202" y2="-86" />
+              <line x1="152" y1="-84" x2="200" y2="-92" />
+              <!-- Heavy Dual-Crown Front Fork -->
+              <line x1="198" y1="-98" x2="218" y2="-34" />
+            </g>
+            <g stroke="#4E463F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="132" y1="-34" x2="162" y2="-30" />
+              <line x1="132" y1="-56" x2="152" y2="-84" />
+              <line x1="162" y1="-30" x2="150" y2="-92" />
+              <line x1="162" y1="-30" x2="202" y2="-86" />
+              <line x1="152" y1="-84" x2="200" y2="-92" />
+              <line x1="198" y1="-98" x2="218" y2="-34" />
+            </g>
+
+            <!-- Front Wheel (center at x=218, y=-34, r=34) -->
+            <g transform="translate(218, -34)">
+              <circle r="34" fill="none" stroke="#1E2024" stroke-width="4" />
+              <circle r="30" fill="none" stroke="#6E7175" stroke-width="1.8" />
+              <g stroke="#575A60" stroke-width="0.9">
+                <line x1="-30" y1="0" x2="30" y2="0" />
+                <line x1="0" y1="-30" x2="0" y2="30" />
+                <line x1="-21" y1="-21" x2="21" y2="21" />
+                <line x1="-21" y1="21" x2="21" y2="-21" />
+              </g>
+              <circle r="5.5" fill="#2E3136" stroke="#1E2024" stroke-width="1.5" />
+            </g>
+            <!-- Front Fender -->
+            <path d="M 192 -56 Q 218 -72 242 -54" fill="none" stroke="#3C3F44" stroke-width="3" stroke-linecap="round" />
+
+            <!-- Crankset & Drive Chain -->
+            <line x1="126" y1="-34" x2="162" y2="-35" stroke="#2E3136" stroke-width="1.5" />
+            <circle cx="162" cy="-30" r="8.5" fill="#575A60" stroke="#1E2024" stroke-width="1.6" />
+            <line x1="162" y1="-30" x2="168" y2="-15" stroke="#1E2024" stroke-width="2.4" stroke-linecap="round" />
+            <rect x="163" y="-16" width="10" height="3.5" rx="1" fill="#2E3136" stroke="#1E2024" stroke-width="1" />
+
+            <!-- Wide Cruiser Saddle -->
+            <path d="M 137 -95 Q 150 -99 163 -94 Q 160 -89 144 -89 Q 137 -90 137 -95 Z" fill="#3C3F44" stroke="#1E2024" stroke-width="1.6" />
+
+            <!-- Upright Cruiser Handlebars -->
+            <path d="M 198 -98 L 194 -118 L 182 -121" fill="none" stroke="#1E2024" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <rect x="177" y="-123" width="8" height="4" rx="1.5" fill="#2E3136" stroke="#1E2024" stroke-width="1.2" />
+          </g>
+</svg>

@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -134 200 140" width="200" height="140">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-moped">
+            <!-- Ground Shadow -->
+            <ellipse cx="90" cy="0" rx="84" ry="4" fill="#1E2024" opacity="0.18" />
+
+            <!-- Rear Wheel (12-inch thick scooter tire => r=22, center at x=36, y=-22) -->
+            <g transform="translate(36, -22)">
+              <circle r="22" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="13" fill="#6E7175" stroke="#1E2024" stroke-width="1.5" />
+              <circle r="6" fill="#3C3F44" stroke="#1E2024" stroke-width="1.2" />
+            </g>
+
+            <!-- Front Wheel (center at x=144, y=-22) -->
+            <g transform="translate(144, -22)">
+              <circle r="22" fill="#2E3136" stroke="#1E2024" stroke-width="2.5" />
+              <circle r="13" fill="#6E7175" stroke="#1E2024" stroke-width="1.5" />
+              <circle r="6" fill="#3C3F44" stroke="#1E2024" stroke-width="1.2" />
+            </g>
+
+            <!-- Front Fork & Fender -->
+            <path d="M 128 -68 L 144 -22" stroke="#2E3136" stroke-width="5" stroke-linecap="round" />
+            <path d="M 124 -36 Q 144 -48 164 -34 L 158 -30 Q 144 -40 128 -32 Z" fill="url(#grad-olive)" stroke="#1E2024" stroke-width="1.6" />
+
+            <!-- Swingarm & Rear Shock -->
+            <path d="M 36 -22 L 74 -26" stroke="#3C3F44" stroke-width="5" stroke-linecap="round" />
+            <line x1="42" y1="-24" x2="54" y2="-52" stroke="#9B9890" stroke-width="3" />
+
+            <!-- Rear Carrier Rack -->
+            <path d="M 12 -68 L 48 -68 M 20 -68 L 36 -52" stroke="#2E3136" stroke-width="2.5" stroke-linecap="round" />
+
+            <!-- Insulated Delivery Pack (on rear rack) -->
+            <g transform="translate(6, -104)">
+              <rect x="0" y="0" width="40" height="34" rx="4" fill="#B5AB96" stroke="#1E2024" stroke-width="1.8" />
+              <path d="M 0 9 L 40 9" stroke="#1E2024" stroke-width="1.5" />
+              <!-- Straps & Buckles -->
+              <rect x="8" y="0" width="4" height="34" fill="#3C3F44" stroke="#1E2024" stroke-width="1" />
+              <rect x="28" y="0" width="4" height="34" fill="#3C3F44" stroke="#1E2024" stroke-width="1" />
+              <rect x="7" y="14" width="6" height="4" fill="#9B9890" stroke="#1E2024" stroke-width="0.9" />
+              <rect x="27" y="14" width="6" height="4" fill="#9B9890" stroke="#1E2024" stroke-width="0.9" />
+              <!-- Scuff / grime -->
+              <path d="M 2 26 Q 15 24 22 33 L 2 33 Z" fill="#7A4B32" opacity="0.4" />
+            </g>
+
+            <!-- Main Step-Through Body Fairing (Olive Drab) -->
+            <path d="M 28 -54
+                     L 48 -68
+                     L 88 -66
+                     L 94 -34
+                     L 116 -34
+                     L 124 -86
+                     L 142 -84
+                     L 148 -46
+                     L 124 -22
+                     L 82 -22
+                     L 74 -44
+                     L 42 -44 Z"
+                  fill="url(#grad-olive)" stroke="#1E2024" stroke-width="2" stroke-linejoin="round" />
+
+            <!-- Floorboard & Battery Compartment Trim -->
+            <path d="M 84 -24 L 122 -24 L 126 -35 L 88 -35 Z" fill="#2E3136" stroke="#1E2024" stroke-width="1.5" />
+            <!-- Yellow Caution Stripe & Duct Tape Repair -->
+            <path d="M 125 -72 L 145 -68 L 144 -63 L 125 -67 Z" fill="#C9A84E" stroke="#1E2024" stroke-width="0.9" />
+            <rect x="130" y="-54" width="11" height="4" transform="rotate(-18 130 -54)" fill="#9B9890" stroke="#1E2024" stroke-width="0.8" />
+
+            <!-- Padded Seat -->
+            <path d="M 46 -68 Q 66 -73 88 -67 Q 89 -61 84 -60 L 48 -61 Q 44 -63 46 -68 Z" fill="#594336" stroke="#1E2024" stroke-width="1.8" />
+
+            <!-- Headlight & Front Cowl -->
+            <path d="M 143 -78 L 151 -75 L 149 -65 L 142 -67 Z" fill="#E8F1F5" stroke="#1E2024" stroke-width="1.5" />
+            <!-- Handlebar Cowl & Digital Readout -->
+            <path d="M 120 -86 L 124 -105 L 141 -102 L 139 -85 Z" fill="url(#grad-olive)" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <rect x="122" y="-108" width="11" height="6" rx="1.5" fill="#2E3136" stroke="#1E2024" stroke-width="1.2" />
+            <!-- Rearview Mirror -->
+            <path d="M 127 -105 L 121 -119 L 112 -121" fill="none" stroke="#1E2024" stroke-width="1.8" stroke-linecap="round" />
+            <ellipse cx="111" cy="-120" rx="6" ry="3.5" transform="rotate(-15 111 -120)" fill="#3C3F44" stroke="#1E2024" stroke-width="1.4" />
+          </g>
+</svg>

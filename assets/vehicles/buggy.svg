@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -155 355 161" width="355" height="161">
+<defs>
+        <linearGradient id="grad-olive" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#7D8662" />
+          <stop offset="55%" stop-color="#6B7353" />
+          <stop offset="100%" stop-color="#535A40" />
+        </linearGradient>
+        <linearGradient id="grad-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5870" />
+          <stop offset="55%" stop-color="#3A4659" />
+          <stop offset="100%" stop-color="#293240" />
+        </linearGradient>
+        <linearGradient id="grad-charcoal" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#43474E" />
+          <stop offset="55%" stop-color="#2E3136" />
+          <stop offset="100%" stop-color="#202226" />
+        </linearGradient>
+        <linearGradient id="grad-cream" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#EAE4D5" />
+          <stop offset="60%" stop-color="#DDD6C5" />
+          <stop offset="100%" stop-color="#C4BCA9" />
+        </linearGradient>
+        <linearGradient id="grad-rust-steel" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#5E5B57" />
+          <stop offset="50%" stop-color="#4B4743" />
+          <stop offset="100%" stop-color="#383431" />
+        </linearGradient>
+        <linearGradient id="grad-window" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#3A434E" />
+          <stop offset="100%" stop-color="#22272E" />
+        </linearGradient>
+      </defs>
+<g id="vehicle-buggy">
+            <!-- Ground Shadow -->
+            <ellipse cx="168" cy="0" rx="160" ry="5.5" fill="#1E2024" opacity="0.22" />
+
+            <!-- Rear Engine Block & Exhaust -->
+            <rect x="44" y="-76" width="44" height="34" rx="3" fill="#4A4D52" stroke="#1E2024" stroke-width="1.8" />
+            <path d="M 44 -64 L 18 -72 L 14 -66 L 44 -56" fill="#7A4B32" stroke="#1E2024" stroke-width="1.5" />
+
+            <!-- Rear Wire Cargo Basket + Spare Tire & Pack -->
+            <g transform="translate(22, -124)">
+              <!-- Angled Spare Tire -->
+              <rect x="28" y="-12" width="54" height="18" rx="5" transform="rotate(-16 55 -3)" fill="#2E3136" stroke="#1E2024" stroke-width="1.8" />
+              <!-- Canvas Pack -->
+              <rect x="4" y="4" width="32" height="22" rx="3" fill="#9E937B" stroke="#1E2024" stroke-width="1.6" />
+              <!-- Wire Basket Frame -->
+              <rect x="0" y="10" width="76" height="20" rx="2" fill="none" stroke="#1E2024" stroke-width="2" />
+              <line x1="19" y1="10" x2="19" y2="30" stroke="#1E2024" stroke-width="1.2" />
+              <line x1="38" y1="10" x2="38" y2="30" stroke="#1E2024" stroke-width="1.2" />
+              <line x1="57" y1="10" x2="57" y2="30" stroke="#1E2024" stroke-width="1.2" />
+              <line x1="0" y1="20" x2="76" y2="20" stroke="#1E2024" stroke-width="1.2" />
+            </g>
+
+            <!-- Skid Plate & Side Body Panel (Olive Drab) -->
+            <path d="M 88 -38 L 244 -38 L 298 -64 L 258 -84 L 116 -84 L 84 -62 Z"
+                  fill="url(#grad-olive)" stroke="#1E2024" stroke-width="2" stroke-linejoin="round" />
+            <!-- Rust & Mud Splatter -->
+            <path d="M 102 -40 Q 160 -52 224 -40 Z" fill="#7A4B32" opacity="0.6" />
+
+            <!-- Bucket Seat & Steering Wheel -->
+            <path d="M 122 -44 L 114 -102 Q 116 -108 124 -106 L 134 -56 L 166 -54 L 166 -44 Z"
+                  fill="#2E3136" stroke="#1E2024" stroke-width="1.8" stroke-linejoin="round" />
+            <line x1="204" y1="-74" x2="186" y2="-92" stroke="#1E2024" stroke-width="2.8" />
+            <line x1="181" y1="-98" x2="191" y2="-86" stroke="#2E3136" stroke-width="4" stroke-linecap="round" />
+
+            <!-- Tubular Steel Roll Cage (Dark Outline + Olive/Charcoal Tube Core) -->
+            <g stroke="#1E2024" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <path d="M 78 -42 L 106 -134 L 196 -134 L 242 -84 L 316 -66 L 284 -42 L 78 -42 Z" />
+              <line x1="154" y1="-134" x2="174" y2="-42" />
+              <line x1="106" y1="-134" x2="46" y2="-84" />
+              <line x1="196" y1="-134" x2="216" y2="-84" />
+            </g>
+            <g stroke="#5B6347" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+              <path d="M 78 -42 L 106 -134 L 196 -134 L 242 -84 L 316 -66 L 284 -42 L 78 -42 Z" />
+              <line x1="154" y1="-134" x2="174" y2="-42" />
+              <line x1="106" y1="-134" x2="46" y2="-84" />
+              <line x1="196" y1="-134" x2="216" y2="-84" />
+            </g>
+
+            <!-- Front Off-Road Spotlights -->
+            <circle cx="242" cy="-92" r="6" fill="#E6E2D3" stroke="#1E2024" stroke-width="1.8" />
+            <circle cx="316" cy="-73" r="5" fill="#E6E2D3" stroke="#1E2024" stroke-width="1.8" />
+
+            <!-- Long-Travel Suspension Arms & Coilover Shocks -->
+            <line x1="78" y1="-54" x2="46" y2="-42" stroke="#1E2024" stroke-width="3.5" />
+            <line x1="74" y1="-92" x2="50" y2="-46" stroke="#9E3B33" stroke-width="3.5" />
+            <line x1="258" y1="-52" x2="288" y2="-38" stroke="#1E2024" stroke-width="3.5" />
+            <line x1="246" y1="-84" x2="284" y2="-42" stroke="#9E3B33" stroke-width="3.5" />
+
+            <!-- Rear Knobby Off-Road Tire (center at x=46, y=-42, r=42) -->
+            <g transform="translate(46, -42)">
+              <circle r="42" fill="#2E3136" stroke="#1E2024" stroke-width="3" stroke-dasharray="8 3" />
+              <circle r="38" fill="#2E3136" stroke="#1E2024" stroke-width="2" />
+              <circle r="20" fill="#6E7175" stroke="#1E2024" stroke-width="2" />
+              <circle r="10" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+            </g>
+
+            <!-- Front Knobby Off-Road Tire (center at x=288, y=-38, r=38) -->
+            <g transform="translate(288, -38)">
+              <circle r="38" fill="#2E3136" stroke="#1E2024" stroke-width="3" stroke-dasharray="7 3" />
+              <circle r="34" fill="#2E3136" stroke="#1E2024" stroke-width="2" />
+              <circle r="18" fill="#6E7175" stroke="#1E2024" stroke-width="2" />
+              <circle r="9" fill="#3C3F44" stroke="#1E2024" stroke-width="1.5" />
+            </g>
+          </g>
+</svg>
