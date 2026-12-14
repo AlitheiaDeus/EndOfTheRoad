@@ -22,7 +22,8 @@ function renderDossierCol(state, dispatch) {
 
   const outfit = ITEMS[state.equip.outfit] || ITEMS.outfit_scavenger;
   const prot = getProtectionStats(state);
-  const portraitHtml = renderDossierPortraitSvg(state.equip);
+  window.__DOSSIER_FALLBACK__ = renderDossierPortraitSvg(state.equip);
+  const portraitHtml = `<img src="./assets/survivor_portrait.svg" alt="${outfit.name}" onerror="this.parentElement.innerHTML = window.__DOSSIER_FALLBACK__;">`;
 
   const woundsHtml = state.channels.ch3.length === 0
     ? '<div class="muted-note">No active CH3 injuries.</div>'

@@ -347,6 +347,23 @@ html, body {
   flex-shrink: 0;
 }
 
+.portrait-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 6%;
+  filter: sepia(0.14) contrast(1.04) brightness(0.94);
+  display: block;
+}
+
+.paperdoll-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: sepia(0.14) contrast(1.04) brightness(0.94);
+  display: block;
+}
+
 .portrait-card svg,
 .paperdoll-card svg {
   width: 100%;

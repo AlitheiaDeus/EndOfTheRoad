@@ -44,6 +44,7 @@ export function renderModals(state, uiState, dispatch) {
 }
 
 function renderGearModal(state, uiState) {
+  window.__PAPERDOLL_FALLBACK__ = renderPaperDollSvg(state.equip);
   const slots = ['outfit', 'weapon', 'mask', 'tool'];
   const trunkCap = getTrunkCapacity(state);
 
@@ -84,7 +85,7 @@ function renderGearModal(state, uiState) {
           <div class="gear-layout">
             <div>
               <div class="paperdoll-card">
-                ${renderPaperDollSvg(state.equip)}
+                <img src="./assets/survivor_portrait.svg" alt="Survivor Paper-Doll" onerror="this.parentElement.innerHTML = window.__PAPERDOLL_FALLBACK__;">
               </div>
               <div class="equip-slots">
                 ${slots.map((slot) => {
