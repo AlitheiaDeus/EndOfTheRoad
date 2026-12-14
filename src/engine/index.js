@@ -1,19 +1,69 @@
-import * as stateMod from "./state.js";
-import * as channelsMod from "./channels.js";
-import * as worldMod from "./world.js";
-import * as cargoBarterMod from "./cargo_barter.js";
-import * as raidMod from "./raid.js";
+/**
+ * Clean headless simulation facade exporting ENGINE.
+ */
+import * as cargo from './cargo.js';
+import * as channels from './channels.js';
+import * as raid from './raid.js';
+import * as rng from './rng.js';
+import * as state from './state.js';
+import * as world from './world.js';
 
-export const ENGINE = {
-  ...stateMod,
-  ...channelsMod,
-  ...worldMod,
-  ...cargoBarterMod,
-  ...raidMod
-};
+export const ENGINE = Object.freeze({
+  // State & Clock
+  createInitialState: state.createInitialState,
+  validateAndMigrateState: state.validateAndMigrateState,
+  exportSaveString: state.exportSaveString,
+  importSaveString: state.importSaveString,
+  formatClock: state.formatClock,
+  addLog: state.addLog,
 
-export * from "./state.js";
-export * from "./channels.js";
-export * from "./world.js";
-export * from "./cargo_barter.js";
-export * from "./raid.js";
+  // RNG
+  nextFloat: rng.nextFloat,
+  nextInt: rng.nextInt,
+
+  // 4-Channel Physiology
+  getCh3CapPenalty: channels.getCh3CapPenalty,
+  getEffectiveCh1Max: channels.getEffectiveCh1Max,
+  getCh2Band: channels.getCh2Band,
+  recomputeCh2Total: channels.recomputeCh2Total,
+  getProtectionStats: channels.getProtectionStats,
+  spendCh1: channels.spendCh1,
+  addCondition: channels.addCondition,
+  treatCondition: channels.treatCondition,
+  relieveCh2: channels.relieveCh2,
+  applyTimeTick: channels.applyTimeTick,
+  sleepRest: channels.sleepRest,
+
+  // Cargo & Barter
+  getGoBagCapacity: cargo.getGoBagCapacity,
+  getTrunkCapacity: cargo.getTrunkCapacity,
+  addItem: cargo.addItem,
+  removeItem: cargo.removeItem,
+  moveItem: cargo.moveItem,
+  equipItem: cargo.equipItem,
+  unequipSlot: cargo.unequipSlot,
+  useItem: cargo.useItem,
+  destroyVehicle: cargo.destroyVehicle,
+  pryJammedTrunk: cargo.pryJammedTrunk,
+  getBarterValue: cargo.getBarterValue,
+  isItemFavored: cargo.isItemFavored,
+  executeBarter: cargo.executeBarter,
+
+  // World & Stops
+  canDriveForward: world.canDriveForward,
+  driveForward: world.driveForward,
+  pullOver: world.pullOver,
+  leaveStop: world.leaveStop,
+  scavengeStop: world.scavengeStop,
+  useStopService: world.useStopService,
+  restAtStop: world.restAtStop,
+  enterCheckpoint: world.enterCheckpoint,
+  checkpointAction: world.checkpointAction,
+
+  // Combat & Capture
+  computeRaidRoundCount: raid.computeRaidRoundCount,
+  startRaid: raid.startRaid,
+  selectDuelTarget: raid.selectDuelTarget,
+  raidTurn: raid.raidTurn,
+  resolveCapture: raid.resolveCapture,
+});

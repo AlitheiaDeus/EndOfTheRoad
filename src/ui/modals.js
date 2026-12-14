@@ -1,107 +1,279 @@
-import { ENGINE } from "../engine/index.js";
+/**
+ * Modals: Gear & Paper-Doll Modal, Rig Modal, Save Modal, Capture Modal, Game Over Modal.
+ */
+import { CONFIG } from '../config.js';
+import { ITEMS } from '../data/items.js';
+import { VEHICLES } from '../data/vehicles.js';
+import { getTrunkCapacity } from '../engine/cargo.js';
+import { exportSaveString } from '../engine/state.js';
+import { FALLBACK_SILHOUETTE_SVG } from './icons.js';
 
-export function openCargoModal(_state, _onRenderAll) {
-  const btn = document.getElementById("tab-btn-cargo");
-  if (btn) btn.click();
-}
+export function renderModals(state, uiState, dispatch) {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
 
-export function openRaidModal(_state, _onRenderAll) {
-  const btn = document.getElementById("tab-btn-road");
-  if (btn) btn.click();
-}
-
-export function openSaveModal(state, callbacks) {
-  const modal = document.getElementById("save-modal");
-  const body = document.getElementById("save-modal-body");
-  if (!modal || !body) return;
-  modal.classList.add("open");
-  const jsonStr = ENGINE.exportSaveString(state);
-
-  body.innerHTML = `
-    <p class="poi-desc" style="color:var(--chrome-muted);">
-      Auto-saved locally on the server (survives hard refreshes). You can also download or import a JSON snapshot below.
-    </p>
-    <div class="action-bar" style="margin-bottom:0;">
-      <button class="btn-primary" id="btn-download-save">Download Save JSON</button>
-      <button class="chrome-btn" id="btn-import-save">Import From Box</button>
-      <button class="btn-brass" id="btn-new-run">New Run (Random Zone)</button>
-    </div>
-    <textarea id="save-json-area" rows="10" style="width:100%; font-family:var(--font-mono); font-size:11px; padding:8px; background:var(--chrome-canvas); color:var(--chrome-ink); border:1.5px solid var(--chrome-border); border-radius:4px;">${jsonStr}</textarea>
-  `;
-
-  body.querySelector("#btn-download-save")?.addEventListener("click", () => {
-    const blob = new Blob([ENGINE.exportSaveString(state)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mylongdrive-save-${state.world_state.time_minutes}m.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-
-  body.querySelector("#btn-import-save")?.addEventListener("click", () => {
-    try {
-      const txt = body.querySelector("#save-json-area").value;
-      const imported = ENGINE.importSaveString(txt);
-      modal.classList.remove("open");
-      callbacks.onSetState(imported);
-    } catch (err) {
-      alert(`Import failed: ${err.message}`);
-    }
-  });
-
-  body.querySelector("#btn-new-run")?.addEventListener("click", () => {
-    modal.classList.remove("open");
-    if (callbacks.onClearAutosave) callbacks.onClearAutosave();
-    callbacks.onSetState(ENGINE.createInitialState());
-  });
-}
-
-export function renderCaptureModalIfNeeded(state, onRenderAll) {
-  const modal = document.getElementById("capture-modal");
-  const body = document.getElementById("capture-modal-body");
-  const title = document.getElementById("capture-modal-title");
-  if (!modal || !body) return;
-
-  if (!state.pending_capture) {
-    modal.classList.remove("open");
+  if (state.gameOver) {
+    root.innerHTML = renderGameOverModal(state);
+    root.querySelector('[data-action="restart"]')?.addEventListener('click', () => dispatch({ type: 'resetRun' }));
     return;
   }
 
-  const cap = state.pending_capture;
-  const fId = cap.faction || "checkpoint_union";
-  const pts = state.faction_points?.[fId] || 0;
-  modal.classList.add("open");
-  if (title) title.textContent = cap.type === "city_jail" ? "Detained · City Jail" : "Captured · Raider Camp";
+  if (state.mode === 'capture' && state.capture) {
+    root.innerHTML = renderCaptureModal(state);
+    root.querySelectorAll('[data-cap-choice]').forEach((b) => {
+      b.addEventListener('click', () => dispatch({ type: 'resolveCapture', choice: b.dataset.capChoice }));
+    });
+    return;
+  }
 
-  body.innerHTML = `
-    <p><strong>Location:</strong> ${cap.location}</p>
-    <p class="poi-desc" style="color:var(--chrome-muted);">Reason: ${cap.reason}</p>
-    <div class="action-bar" style="margin-bottom:0;">
-      ${cap.type === "city_jail" ? `
-        <button class="btn-brass" data-cap-choice="pay_fine" ${pts < 18 ? "disabled" : ""}>
-          Post 18 Faction Credit Bail (3h)
-        </button>
-        <button class="btn-primary" data-cap-choice="work_off">
-          Work Labor Gang (6h)
-        </button>
-      ` : `
-        <button class="btn-danger" data-cap-choice="escape">
-          Break Out of Camp (4h, lose up to 2 Trunk items)
-        </button>
-      `}
+  if (!uiState.activeModal) {
+    root.innerHTML = '';
+    return;
+  }
+
+  if (uiState.activeModal === 'gear') {
+    root.innerHTML = renderGearModal(state, uiState);
+    bindGearEvents(root, dispatch);
+  } else if (uiState.activeModal === 'rig') {
+    root.innerHTML = renderRigModal(state);
+    bindRigEvents(root, dispatch);
+  } else if (uiState.activeModal === 'save') {
+    root.innerHTML = renderSaveModal(state);
+    bindSaveEvents(root, state, dispatch);
+  }
+}
+
+function renderGearModal(state, uiState) {
+  const slots = ['outfit', 'weapon', 'mask', 'tool'];
+  const trunkCap = getTrunkCapacity(state);
+
+  const renderBagList = (container, items) => {
+    if (items.length === 0) return '<div class="muted-note">Empty</div>';
+    return items.map((id, idx) => {
+      const item = ITEMS[id];
+      const isMedMatch = uiState.highlightTreat && item.treats === uiState.highlightTreat;
+      const moveTarget = container === 'goBag' ? 'trunk' : 'goBag';
+      const moveLabel = container === 'goBag' ? 'TO TRUNK' : 'TO BAG';
+      const canUse = Boolean(item.slot || item.treats || ['consumable', 'med', 'vehicle'].includes(item.category));
+      return `
+        <div class="cargo-item ${isMedMatch ? 'is-med-highlight' : ''}">
+          <div class="cargo-item-top">
+            <span>${item.name}</span>
+            <span class="muted-note">${item.baseValue}v</span>
+          </div>
+          <div class="cargo-item-desc">${item.desc}</div>
+          <div class="cargo-item-btns">
+            ${canUse ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-gear-use="${container}:${idx}">${item.slot ? 'EQUIP' : 'USE'}</button>` : ''}
+            <button type="button" class="dossier-btn btn-sm" data-gear-move="${container}:${idx}:${moveTarget}">${moveLabel}</button>
+            <button type="button" class="dossier-btn btn-sm btn-danger" data-gear-drop="${container}:${idx}">DROP</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  return `
+    <div class="modal-backdrop" data-backdrop="close">
+      <div class="modal-box">
+        <div class="modal-header">
+          <span>Gear, Paper-Doll &amp; Cargo</span>
+          <button type="button" class="dossier-btn btn-sm" data-modal-close>CLOSE [ESC]</button>
+        </div>
+        <div class="modal-body">
+          ${uiState.highlightTreat ? `<div class="inline-msg">Highlighted meds treat: ${uiState.highlightTreat.toUpperCase()}</div>` : ''}
+          <div class="gear-layout">
+            <div>
+              <div class="paperdoll-card">
+                <img src="./artstyle_references/Apocalypse%20Girl%20Inventory.jpeg" alt="Survivor Paper-Doll" onerror="this.parentElement.innerHTML = window.__FALLBACK_SILHOUETTE__;">
+              </div>
+              <div class="equip-slots">
+                ${slots.map((slot) => {
+                  const eqId = state.equip[slot];
+                  const eqItem = eqId ? ITEMS[eqId] : null;
+                  return `
+                    <div class="equip-slot">
+                      <div class="equip-slot-label">${slot}</div>
+                      <div><b>${eqItem ? eqItem.name : 'Empty'}</b></div>
+                      ${eqItem ? `<button type="button" class="dossier-btn btn-sm" style="margin-top:4px;" data-unequip="${slot}">UNEQUIP</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="cargo-grid">
+              <div>
+                <div class="equip-slot-label" style="margin-bottom:5px;">Passenger Go-Bag (${state.cargo.goBag.length}/${CONFIG.GOBAG_SLOTS})</div>
+                <div class="cargo-list">${renderBagList('goBag', state.cargo.goBag)}</div>
+              </div>
+              <div>
+                <div class="equip-slot-label" style="margin-bottom:5px;">Vehicle Trunk (${state.cargo.trunk.length}/${trunkCap})</div>
+                <div class="cargo-list">${renderBagList('trunk', state.cargo.trunk)}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   `;
+}
 
-  body.querySelectorAll("[data-cap-choice]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      ENGINE.resolveCaptureOutcome(state, btn.dataset.capChoice);
-      modal.classList.remove("open");
-      onRenderAll();
-    });
+function bindGearEvents(root, dispatch) {
+  root.querySelector('[data-modal-close]')?.addEventListener('click', () => dispatch({ type: 'closeModal' }));
+  root.querySelector('[data-backdrop="close"]')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) dispatch({ type: 'closeModal' });
+  });
+  root.querySelectorAll('[data-gear-use]').forEach((b) => {
+    const [container, idx] = b.dataset.gearUse.split(':');
+    b.addEventListener('click', () => dispatch({ type: 'useItem', container, index: Number(idx) }));
+  });
+  root.querySelectorAll('[data-gear-move]').forEach((b) => {
+    const [from, idx, to] = b.dataset.gearMove.split(':');
+    b.addEventListener('click', () => dispatch({ type: 'moveItem', from, index: Number(idx), to }));
+  });
+  root.querySelectorAll('[data-gear-drop]').forEach((b) => {
+    const [container, idx] = b.dataset.gearDrop.split(':');
+    b.addEventListener('click', () => dispatch({ type: 'dropItem', container, index: Number(idx) }));
+  });
+  root.querySelectorAll('[data-unequip]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({ type: 'unequipSlot', slot: b.dataset.unequip }));
   });
 }
 
-export function renderModalsIfOpen(state, callbacks) {
-  renderCaptureModalIfNeeded(state, callbacks.onRenderAll);
+function renderRigModal(state) {
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const hasFuelCan = state.cargo.goBag.includes('fuel_can') || state.cargo.trunk.includes('fuel_can');
+  const hasScrap = state.cargo.goBag.includes('scrap_parts') || state.cargo.trunk.includes('scrap_parts');
+  const isCrippled = veh.id !== 'rusty_trike' && (state.vehicle.hull <= 15 || state.vehicle.fuel < veh.fuelPerArea);
+
+  return `
+    <div class="modal-backdrop" data-backdrop="close">
+      <div class="modal-box modal-narrow">
+        <div class="modal-header">
+          <span>Vehicle Rig · ${veh.name}</span>
+          <button type="button" class="dossier-btn btn-sm" data-modal-close>CLOSE [ESC]</button>
+        </div>
+        <div class="modal-body">
+          <p class="poi-tell">${veh.desc}</p>
+          <div class="subview-box" style="font-family:var(--font-mono);font-size:0.78rem;">
+            <div>HULL: <b>${state.vehicle.hull} / ${veh.maxHull}</b></div>
+            <div>FUEL: <b>${veh.maxFuel > 0 ? `${state.vehicle.fuel} / ${veh.maxFuel}` : 'NONE (PEDAL)'}</b></div>
+            <div>TRUNK SLOTS: <b>${veh.trunkSlots}</b> · SHELTER: <b>${veh.shelter ? 'YES' : 'NO'}</b></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="refuel" ${hasFuelCan && veh.maxFuel > 0 ? '' : 'disabled'}>REFUEL (FUEL CAN)</button>
+            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="repair" ${hasScrap ? '' : 'disabled'}>PATCH HULL (SCRAP PARTS)</button>
+            ${veh.id !== 'rusty_trike' ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-rig-act="pry">${isCrippled ? 'PRY TRUNK &amp; ABANDON TO TRIKE' : 'ABANDON RIG TO TRIKE'}</button>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindRigEvents(root, dispatch) {
+  root.querySelector('[data-modal-close]')?.addEventListener('click', () => dispatch({ type: 'closeModal' }));
+  root.querySelector('[data-backdrop="close"]')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) dispatch({ type: 'closeModal' });
+  });
+  root.querySelectorAll('[data-rig-act]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({ type: 'rigAction', action: b.dataset.rigAct }));
+  });
+}
+
+function renderSaveModal(state) {
+  const jsonStr = exportSaveString(state);
+  return `
+    <div class="modal-backdrop" data-backdrop="close">
+      <div class="modal-box modal-narrow">
+        <div class="modal-header">
+          <span>Autosave &amp; State Transfer</span>
+          <button type="button" class="dossier-btn btn-sm" data-modal-close>CLOSE [ESC]</button>
+        </div>
+        <div class="modal-body">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="dossier-btn btn-sm btn-primary" data-save-act="save-now">SAVE TO SERVER</button>
+            <button type="button" class="dossier-btn btn-sm" data-save-act="copy">COPY JSON</button>
+            <button type="button" class="dossier-btn btn-sm btn-danger" data-save-act="reset">NEW RUN</button>
+          </div>
+          <div class="equip-slot-label">Export / Import Save JSON</div>
+          <textarea class="save-textarea" id="save-json-box">${jsonStr}</textarea>
+          <button type="button" class="dossier-btn btn-sm btn-moss" data-save-act="import">IMPORT JSON STATE</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function bindSaveEvents(root, state, dispatch) {
+  root.querySelector('[data-modal-close]')?.addEventListener('click', () => dispatch({ type: 'closeModal' }));
+  root.querySelector('[data-backdrop="close"]')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) dispatch({ type: 'closeModal' });
+  });
+  root.querySelector('[data-save-act="save-now"]')?.addEventListener('click', () => dispatch({ type: 'saveNow' }));
+  root.querySelector('[data-save-act="copy"]')?.addEventListener('click', () => {
+    const box = root.querySelector('#save-json-box');
+    if (box) {
+      box.select();
+      navigator.clipboard?.writeText(box.value).catch(() => {});
+    }
+    dispatch({ type: 'notify', msg: 'Save JSON copied.' });
+  });
+  root.querySelector('[data-save-act="import"]')?.addEventListener('click', () => {
+    const box = root.querySelector('#save-json-box');
+    dispatch({ type: 'importJson', raw: box?.value || '' });
+  });
+  root.querySelector('[data-save-act="reset"]')?.addEventListener('click', () => dispatch({ type: 'resetRun' }));
+}
+
+function renderCaptureModal(state) {
+  const cap = state.capture;
+  const isJail = cap.type === 'city_jail';
+  return `
+    <div class="modal-backdrop">
+      <div class="modal-box modal-narrow">
+        <div class="modal-header">
+          <span>${isJail ? 'Captured · City Jail' : 'Captured · Raider Camp'}</span>
+          <span>${state.credits} CR</span>
+        </div>
+        <div class="modal-body">
+          <p class="poi-tell">${cap.reason} ${isJail ? 'Marshals locked your boots in a holding cell.' : 'Raiders threw you behind razor-wire fencing.'}</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isJail
+              ? `
+                <button type="button" class="dossier-btn btn-primary" data-cap-choice="work">WORK OFF SENTENCE (${cap.workMinutes}m · -20 CH1)</button>
+                <button type="button" class="dossier-btn btn-moss" data-cap-choice="pay" ${state.credits >= cap.fineCredits ? '' : 'disabled'}>PAY BAIL (${cap.fineCredits} CR)</button>
+              `
+              : `
+                <button type="button" class="dossier-btn btn-primary" data-cap-choice="escape">ATTEMPT ESCAPE (60m · -16 CH1)</button>
+                <button type="button" class="dossier-btn btn-danger" data-cap-choice="ransom">PAY RANSOM (${state.credits >= cap.fineCredits ? `${cap.fineCredits} CR` : 'FORFEIT CARGO'})</button>
+              `
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderGameOverModal(state) {
+  return `
+    <div class="modal-backdrop">
+      <div class="modal-box modal-narrow">
+        <div class="modal-header">
+          <span>Run Ended · Casualty Report</span>
+          <span>MILE ${state.world.miles}</span>
+        </div>
+        <div class="modal-body">
+          <p class="poi-tell">${state.gameOverReason || 'Untreated trauma claimed the survivor.'}</p>
+          <div class="subview-box" style="font-family:var(--font-mono);font-size:0.76rem;">
+            <div>DISTANCE: <b>${state.world.miles} MILES</b></div>
+            <div>STOPS VISITED: <b>${state.stats.stopsVisited}</b> · RAIDS WON: <b>${state.stats.raidsWon}</b></div>
+            <div>LANDMARKS: <b>${state.stats.landmarksFound}</b></div>
+          </div>
+          <button type="button" class="dossier-btn btn-primary" data-action="restart">START NEW RUN</button>
+        </div>
+      </div>
+    </div>
+  `;
 }

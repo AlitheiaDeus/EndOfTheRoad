@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dev:
         sys.stderr.write(f"[serve] Dev Gallery enabled: {url}dev_gallery.html\n")
     if not args.no_open:
-        webbrowser.open(url)
+        webbrowser.open(f"{url}dev_gallery.html" if args.dev else url)
 
     try:
         server.serve_forever()

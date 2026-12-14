@@ -1,160 +1,244 @@
-import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import assert from 'node:assert/strict';
+import { CONFIG } from '../src/config.js';
+import { ENGINE } from '../src/engine/index.js';
+import { STOPS } from '../src/data/stops.js';
+import { ITEMS } from '../src/data/items.js';
+import { VEHICLES } from '../src/data/vehicles.js';
+import { LANDMARKS, ZONE_ORDER } from '../src/data/zones.js';
 
-import { CONFIG } from "../src/config.js";
-import { DATA, ZONES, ZONE_ORDER, HOSTILITY_TIERS, SETTLEMENT_TIERS, STOP_ARCHETYPES, ITEMS, CH3_CONDITIONS } from "../src/data/index.js";
-import { ENGINE } from "../src/engine/index.js";
-import { renderStatusIcon, renderItemIcon, renderUnitIcon, TIER_COLORS } from "../assets/icons.js";
-import { renderPlayerSprite, renderEnemySprite, renderVehicleThumbSvg } from "../assets/sprites.js";
-import { buildVignetteSvg } from "../assets/vignettes.js";
-import { createCruiseRenderer } from "../assets/cruise_art.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "..");
-
-await import("../src/ui/render_hud.js");
-await import("../src/ui/render_views.js");
-await import("../src/ui/modals.js");
-await import("../src/main.js");
-
-let passed = 0;
-function test(name, fn) {
-  fn();
-  passed += 1;
-  console.log(`PASS: ${name}`);
+function assertFiniteState(state, context) {
+  assert.ok(Number.isFinite(state.clock.totalMinutes), `${context}: clock finite`);
+  assert.ok(Number.isFinite(state.channels.ch1.current), `${context}: ch1.current finite`);
+  assert.ok(Number.isFinite(state.channels.ch1.currentMax), `${context}: ch1.currentMax finite`);
+  assert.ok(Number.isFinite(state.channels.ch2.total), `${context}: ch2.total finite`);
+  assert.ok(Number.isFinite(state.channels.ch4), `${context}: ch4 finite`);
+  assert.ok(Number.isFinite(state.channels.hygiene), `${context}: hygiene finite`);
+  assert.ok(Number.isFinite(state.vehicle.fuel), `${context}: fuel finite`);
+  assert.ok(Number.isFinite(state.vehicle.hull), `${context}: hull finite`);
+  assert.ok(Array.isArray(state.channels.ch3), `${context}: ch3 array`);
 }
 
-test("All 6 base environment zones, hostility tiers, settlement tiers, and stops are valid", () => {
-  const expectedZones = ["permafrost", "drought", "storm", "mycelium_forest", "urban_ruins", "frontier"];
-  assert.deepEqual(ZONE_ORDER, expectedZones);
-  assert.ok(HOSTILITY_TIERS.calm && HOSTILITY_TIERS.tense && HOSTILITY_TIERS.dangerous && HOSTILITY_TIERS.lethal);
-  assert.ok(SETTLEMENT_TIERS.large_city && SETTLEMENT_TIERS.open_camp);
-  for (const zId of expectedZones) {
-    const z = ZONES[zId];
-    assert.ok(z && z.uiDark?.bg && z.uiLight?.bg, `Zone ${zId} palettes`);
-    assert.ok(Array.isArray(z.stop_pool) && z.stop_pool.length >= 4, `${zId} stop pool`);
-    for (const sId of z.stop_pool) assert.ok(STOP_ARCHETYPES[sId], `Missing stop ${sId}`);
-    assert.ok(z.landmark && STOP_ARCHETYPES[z.landmark.stop_id], `Missing landmark for ${zId}`);
-    for (const entry of z.exposure_table) {
-      if (entry.cond) assert.ok(CH3_CONDITIONS[entry.cond], `Missing condition ${entry.cond}`);
+// 1. Initial state boots cleanly with zero NaN or undefined
+{
+  const state = ENGINE.createInitialState(42);
+  assertFiniteState(state, 'boot');
+  assert.equal(state.world.zoneId, 'permafrost');
+  assert.equal(state.mode, 'cruise');
+  assert.ok(state.world.pois.length >= 2);
+  console.log('PASS 1: Initial state boot');
+}
+
+// 2. Driving across 22+ areas cycles through all 3 zones and hits Checkpoint
+{
+  const state = ENGINE.createInitialState(101);
+  const visitedZones = new Set([state.world.zoneId]);
+  let checkpointHits = 0;
+  let areasDriven = 0;
+
+  for (let step = 0; step < 25; step++) {
+    // Keep fuel/hull topped up for traversal check
+    if (state.vehicle.fuel < 25) state.vehicle.fuel = 100;
+    if (state.vehicle.hull < 25) state.vehicle.hull = 100;
+    state.credits = 200;
+
+    const res = ENGINE.driveForward(state);
+    assert.ok(res.ok, `driveForward step ${step} ok: ${res.reason || state.gameOverReason}`);
+    areasDriven += 1;
+    assertFiniteState(state, `drive step ${step}`);
+
+    if (state.mode === 'checkpoint') {
+      checkpointHits += 1;
+      assert.ok(ENGINE.enterCheckpoint(state, 'credits').ok, 'checkpoint clearance');
+      ENGINE.checkpointAction(state, 'clinic');
+      ENGINE.checkpointAction(state, 'inn');
+      assert.ok(ENGINE.checkpointAction(state, 'depart_gate').ok, 'depart checkpoint');
+      visitedZones.add(state.world.zoneId);
     }
   }
-});
 
-test("Random starting zone, grounded courier starter loadout, and realistic medical tiers", () => {
-  const seenZones = new Set();
-  for (let i = 0; i < 40; i++) {
-    const s = ENGINE.createInitialState();
-    assert.equal(s.vehicle_state.chassis_id, "delivery_moped");
-    assert.equal(s.world_state.hostility, "calm");
-    assert.equal(s.world_state.travel_state, "cruising");
-    assert.equal(Number.isInteger(s.world_state.time_minutes), true);
-    seenZones.add(s.world_state.current_zone);
+  assert.ok(areasDriven >= 20, `drove ${areasDriven} areas`);
+  assert.ok(checkpointHits >= 2, `hit checkpoint ${checkpointHits} times`);
+  for (const z of ZONE_ORDER) {
+    assert.ok(visitedZones.has(z), `visited zone ${z}`);
   }
-  assert.ok(seenZones.size >= 3, "New runs should randomize starting base environment");
+  console.log('PASS 2: Zone cycling & Gated Checkpoint traversal');
+}
 
-  // Starter courier should NOT have jerrycan or spare parts, and adhesive strips cannot cure Plasma Burn
-  const s = ENGINE.createInitialState({ zone: "frontier" });
-  assert.equal(ENGINE.hasItemAnywhere(s, "jerrycan"), false);
-  assert.equal(ENGINE.hasItemAnywhere(s, "spare_parts"), false);
-  assert.equal(ENGINE.hasItemAnywhere(s, "adhesive_bandages"), true);
+// 3. CH1 spring vs damped recovery, ceiling decay, and sleep restoration
+{
+  const sSpring = ENGINE.createInitialState(7);
+  sSpring.channels.ch1.current = 60;
+  sSpring.channels.ch1.currentMax = 100;
+  ENGINE.applyTimeTick(sSpring, 20);
+  const springGain = sSpring.channels.ch1.current - 60;
 
-  ENGINE.addCh3Condition(s, "plasma_burn");
-  const stripIdx = s.player_state.inventory.passenger_go_bag.indexOf("adhesive_bandages");
-  const badTreat = ENGINE.useItem(s, "passenger_go_bag", stripIdx);
-  assert.equal(badTreat.ok, false, "Adhesive strips must not cure Plasma Burn");
+  const sDamped = ENGINE.createInitialState(7);
+  sDamped.channels.ch1.current = 25;
+  sDamped.channels.ch1.currentMax = 100;
+  ENGINE.applyTimeTick(sDamped, 20);
+  const dampedGain = sDamped.channels.ch1.current - 25;
 
-  s.player_state.inventory.passenger_go_bag.push("bandage");
-  const bandRes = ENGINE.useItem(s, "passenger_go_bag", s.player_state.inventory.passenger_go_bag.length - 1);
-  assert.equal(bandRes.ok, false, "Regular Field Bandage must not cure Plasma Burn");
+  assert.ok(springGain > dampedGain, `spring (${springGain}) > damped (${dampedGain})`);
 
-  s.player_state.inventory.passenger_go_bag.push("burn_gel");
-  const gelRes = ENGINE.useItem(s, "passenger_go_bag", s.player_state.inventory.passenger_go_bag.length - 1);
-  assert.equal(gelRes.ok, true, "Cryo Burn Gel cures Plasma Burn");
-});
+  // Heavy spend lowers currentMax; camper/inn sleep restores it
+  ENGINE.spendCh1(sSpring, 25);
+  assert.ok(sSpring.channels.ch1.currentMax < 100, 'heavy spend lowered ceiling');
+  ENGINE.sleepRest(sSpring, 'inn');
+  assert.equal(sSpring.channels.ch1.currentMax, 100, 'sleep restored ceiling');
+  console.log('PASS 3: CH1 spring/damped recovery & ceiling reset');
+}
 
-test("Integer-minute clock, Pull Over trunk lock, Camp setup, cooking/crafting, and Mycelium foraging", () => {
-  const s = ENGINE.createInitialState({ zone: "mycelium_forest" });
-  const t0 = s.world_state.time_minutes;
+// 4. CH2 thresholds escalate and spill into CH1/CH4; relieving lowers CH2
+{
+  const state = ENGINE.createInitialState(9);
+  state.channels.ch2.temperature = 80;
+  ENGINE.recomputeCh2Total(state);
+  assert.equal(ENGINE.getCh2Band(state.channels.ch2.total), 'severe');
 
-  // Trunk locked while cruising
-  assert.equal(ENGINE.moveCargo(s, "vehicle_trunk", 0, "passenger_go_bag").ok, false);
-  assert.equal(ENGINE.useItem(s, "vehicle_trunk", 0).ok, false);
-  assert.equal(ENGINE.setupCamp(s).ok, false, "Cannot pitch camp while cruising");
+  const ch1Before = state.channels.ch1.current;
+  const ch4Before = state.channels.ch4;
+  ENGINE.applyTimeTick(state, 30, { noCh1Recovery: true });
+  assert.ok(state.channels.ch1.current < ch1Before, 'severe CH2 drained CH1');
+  assert.ok(state.channels.ch4 < ch4Before, 'severe CH2 drained CH4');
 
-  // Pull over spends integer minutes and unlocks trunk & camp
-  assert.equal(ENGINE.pullOver(s).ok, true);
-  assert.equal(s.world_state.time_minutes, t0 + CONFIG.MIN_PULL_OVER);
-  assert.equal(ENGINE.moveCargo(s, "vehicle_trunk", 0, "passenger_go_bag").ok, true);
+  const ch2BeforeRelief = state.channels.ch2.total;
+  ENGINE.relieveCh2(state, 'temperature', 50);
+  assert.ok(state.channels.ch2.total < ch2BeforeRelief, 'relieving trigger lowered CH2');
+  console.log('PASS 4: CH2 spillover & trigger relief');
+}
 
-  // Forage mushrooms in Mycelium Forest
-  assert.equal(ENGINE.forageMycelium(s).ok, true);
-  assert.equal(ENGINE.hasItemAnywhere(s, "wild_mushroom"), true);
+// 5. CH3 wound application, treatment 3x speedup & 0.5x pain leak, healing to clearance
+{
+  const state = ENGINE.createInitialState(11);
+  const wound = ENGINE.addCondition(state, 'deep_laceration');
+  assert.ok(wound, 'wound added');
+  const untreatedPain = state.channels.ch2.pain;
+  const treatRes = ENGINE.treatCondition(state, wound.uid, 'field_bandage');
+  assert.ok(treatRes.ok, 'treated deep_laceration with field_bandage');
+  assert.ok(state.channels.ch2.pain < untreatedPain, 'treated wound leaks half pain');
 
-  // Set up camp -> cook warm meal -> break camp -> roll out
-  assert.equal(ENGINE.setupCamp(s).ok, true);
-  assert.equal(s.world_state.travel_state, "camped");
-  assert.equal(ENGINE.campAction(s, "cook_meal").ok, true);
-  assert.equal(ENGINE.hasItemAnywhere(s, "hot_ration"), true);
-  assert.equal(ENGINE.breakCamp(s).ok, true);
-  assert.equal(ENGINE.rollOut(s).ok, true);
-  assert.equal(s.world_state.travel_state, "cruising");
-  assert.equal(Number.isInteger(s.world_state.time_minutes), true);
-});
+  // Treated heals 3x faster: 540m / 3 = 180m
+  ENGINE.applyTimeTick(state, 180);
+  assert.equal(state.channels.ch3.length, 0, 'wound healed completely after treated duration');
+  console.log('PASS 5: CH3 wound treatment & healing');
+}
 
-test("Frontier warring alien factions: permanent enemy lock & language barrier", () => {
-  const s = ENGINE.createInitialState({ zone: "frontier" });
-  assert.equal(ENGINE.alignWithAlienFaction(s, "alien_enclave").ok, true);
-  assert.ok(s.player_state.locked_hostile_factions.includes("alien_directorate"));
-  assert.equal(ENGINE.alignWithAlienFaction(s, "alien_directorate").ok, false, "Rival alien faction stays permanently locked hostile");
-});
+// 6. Barter weights visibly price zone-favored items higher than neutral items
+{
+  const state = ENGINE.createInitialState(12);
+  state.world.zoneId = 'permafrost';
+  const fuelVal = ENGINE.getBarterValue(state, 'fuel_can', 'player', null); // favored in permafrost, base 18
+  const oilVal = ENGINE.getBarterValue(state, 'gun_oil', 'player', null); // neutral in permafrost, base 15
+  const ratioFuel = fuelVal / ITEMS.fuel_can.baseValue;
+  const ratioOil = oilVal / ITEMS.gun_oil.baseValue;
+  assert.ok(ratioFuel > ratioOil * 1.3, `favored ratio (${ratioFuel.toFixed(2)}) > neutral (${ratioOil.toFixed(2)})`);
+  console.log('PASS 6: Zone barter weighting');
+}
 
-test("Visual assets: unit micro-icons, all item icons, sized vehicle SVG, zero src imports", () => {
-  for (const u of ["time", "fuel", "hull", "stamina", "poise", "attack", "armor", "barter", "points"]) {
-    assert.ok(renderUnitIcon(u).includes("<svg"), `Invalid unit icon ${u}`);
+// 7. Vehicle destruction preserves Passenger Go-Bag, wipes Trunk, falls back to rusty_trike
+{
+  const state = ENGINE.createInitialState(13);
+  const bagBefore = [...state.cargo.goBag];
+  assert.ok(state.cargo.trunk.length > 0, 'trunk initially populated');
+  ENGINE.destroyVehicle(state, 'test wreck');
+  assert.equal(state.vehicle.id, 'rusty_trike');
+  assert.equal(state.cargo.trunk.length, 0, 'trunk wiped');
+  assert.deepEqual(state.cargo.goBag, bagBefore, 'goBag preserved intact');
+  assert.equal(state.vehicle.hull, VEHICLES.rusty_trike.maxHull);
+  console.log('PASS 7: Vehicle destruction loss-forward fallback');
+}
+
+// 8. Ratio-locked 1v1 raid executes to Victory, Flee, and Capture (City Jail & Raider Camp)
+{
+  // Victory path
+  const sWin = ENGINE.createInitialState(14);
+  sWin.equip.weapon = 'sawed_shotgun';
+  const stopWin = STOPS.geothermal_outpost;
+  ENGINE.startRaid(sWin, stopWin, false);
+  assert.equal(sWin.mode, 'raid');
+  let guard = 0;
+  while (sWin.mode === 'raid' && guard++ < 40) {
+    if (!sWin.raid.activeEnemyUid) {
+      const target = sWin.raid.enemies.find((e) => e.hp > 0);
+      ENGINE.selectDuelTarget(sWin, target.uid);
+    }
+    ENGINE.raidTurn(sWin, 'strike');
   }
-  for (const id of ["ch1", "ch2", "ch3", "ch4", "hyg", "veh"]) {
-    assert.ok(renderStatusIcon(id, TIER_COLORS.clear, "clear", { ratio: 0.8, value: 12, count: 0, hygiene: 90 }).includes("<svg"));
-  }
-  for (const itemId of Object.keys(ITEMS)) {
-    assert.ok(renderItemIcon(itemId).includes("<svg"), `Invalid icon for ${itemId}`);
-  }
-  const s = ENGINE.createInitialState({ zone: "storm" });
-  assert.ok(renderPlayerSprite({ equipment: s.player_state.equipment }).includes("layer-helmet"));
-  assert.ok(renderVehicleThumbSvg("delivery_moped").includes('width="120"'));
-  assert.ok(renderEnemySprite({ name: "Directorate Sentinel" }).includes("<svg"));
-  assert.ok(buildVignetteSvg({ vignetteType: "checkpoint", skyTop: "#111", skyBot: "#222", roadColor: "#333" }).includes("SKARDGRIND GATE"));
-  const renderer = createCruiseRenderer();
-  renderer.initParticles();
-  assert.equal(renderer.particles.length, 42);
-});
+  assert.notEqual(sWin.mode, 'raid', 'raid resolved');
+  assert.equal(sWin.stats.raidsWon, 1, 'victory counted');
 
-test("Zero browser persistence, no floating Mask button, no Tricycle starter, strict asset isolation", () => {
-  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
-  assert.ok(html.includes('rel="icon" type="image/svg+xml"'));
-  assert.ok(html.includes("<title>MyLongDrive</title>"));
-  assert.ok(!html.includes("btn-toggle-mask"));
-  const modalsJs = fs.readFileSync(path.join(rootDir, "src/ui/modals.js"), "utf8");
-  assert.ok(!modalsJs.includes("New Run (Tricycle)"), "Tricycle starter option must be removed");
+  // Flee path (seeded for deterministic flee)
+  const sFlee = ENGINE.createInitialState(15);
+  ENGINE.startRaid(sFlee, STOPS.snow_convoy, false);
+  ENGINE.selectDuelTarget(sFlee, sFlee.raid.enemies[0].uid);
+  let fled = false;
+  for (let i = 0; i < 10 && sFlee.mode === 'raid'; i++) {
+    const r = ENGINE.raidTurn(sFlee, 'flee');
+    if (r.outcome === 'fled') {
+      fled = true;
+      break;
+    }
+  }
+  assert.ok(fled, 'flee succeeded cleanly');
+  assert.equal(sFlee.mode, 'cruise');
 
-  const filesToScan = [
-    path.join(rootDir, "index.html"),
-    ...fs.readdirSync(path.join(rootDir, "assets")).map((f) => path.join(rootDir, "assets", f)),
-    ...fs.readdirSync(path.join(rootDir, "src")).filter((f) => f.endsWith(".js")).map((f) => path.join(rootDir, "src", f)),
-    ...fs.readdirSync(path.join(rootDir, "src/data")).map((f) => path.join(rootDir, "src/data", f)),
-    ...fs.readdirSync(path.join(rootDir, "src/engine")).map((f) => path.join(rootDir, "src/engine", f)),
-    ...fs.readdirSync(path.join(rootDir, "src/ui")).map((f) => path.join(rootDir, "src/ui", f))
+  // Capture: City Jail
+  const sJail = ENGINE.createInitialState(16);
+  ENGINE.startRaid(sJail, STOPS.geothermal_outpost, false);
+  ENGINE.raidTurn(sJail, 'surrender');
+  assert.equal(sJail.mode, 'capture');
+  assert.equal(sJail.capture.type, 'city_jail');
+  assert.ok(ENGINE.resolveCapture(sJail, 'work').ok);
+  assert.equal(sJail.mode, 'cruise');
+
+  // Capture: Raider Camp
+  const sCamp = ENGINE.createInitialState(17);
+  ENGINE.startRaid(sCamp, STOPS.ice_camp, false);
+  ENGINE.raidTurn(sCamp, 'surrender');
+  assert.equal(sCamp.mode, 'capture');
+  assert.equal(sCamp.capture.type, 'raider_camp');
+  assert.ok(ENGINE.resolveCapture(sCamp, 'escape').ok);
+  assert.equal(sCamp.mode, 'cruise');
+
+  console.log('PASS 8: Ratio-locked 1v1 raid (Victory, Flee, City Jail, Raider Camp)');
+}
+
+// 9. Save export and import round-trip identically
+{
+  const state = ENGINE.createInitialState(99);
+  ENGINE.driveForward(state);
+  const raw = ENGINE.exportSaveString(state);
+  const restored = ENGINE.importSaveString(raw);
+  assert.deepEqual(restored, state, 'save export/import identical');
+  console.log('PASS 9: Save export/import round-trip');
+}
+
+// 10. Micro-prose & banned cliche check
+{
+  const banned = [
+    'desolate', 'expanse', 'tapestry', 'whispers', 'eerie', 'neon',
+    'shadows dance', 'sense of dread', 'forgotten world', 'echoes of', 'apocalyptic wasteland',
   ];
-  for (const file of filesToScan) {
-    const text = fs.readFileSync(file, "utf8");
-    assert.ok(!/localStorage|sessionStorage|document\.cookie/i.test(text), `Forbidden persistence in ${file}`);
+  const checkText = (label, text) => {
+    const lower = text.toLowerCase();
+    for (const bad of banned) {
+      assert.ok(!lower.includes(bad), `${label} contains banned phrase "${bad}"`);
+    }
+  };
+  for (const stop of Object.values(STOPS)) {
+    const words = stop.tell.trim().split(/\s+/).length;
+    assert.ok(words <= 15, `${stop.id} tell is ${words} words (>15)`);
+    checkText(stop.id, stop.tell);
   }
-  for (const f of fs.readdirSync(path.join(rootDir, "assets"))) {
-    const text = fs.readFileSync(path.join(rootDir, "assets", f), "utf8");
-    assert.ok(!/\.\.\/src\//.test(text), `Asset ${f} must not import from src/`);
+  for (const lm of Object.values(LANDMARKS)) {
+    const words = lm.tell.trim().split(/\s+/).length;
+    assert.ok(words <= 15, `${lm.id} tell is ${words} words (>15)`);
+    checkText(lm.id, lm.tell);
   }
-});
+  for (const item of Object.values(ITEMS)) {
+    checkText(item.id, item.desc);
+  }
+  console.log('PASS 10: Field-Manual Micro-Prose audit');
+}
 
-console.log(`\nALL ${passed} VERIFICATION TESTS PASSED.`);
+console.log('ALL VERIFICATION CHECKS PASSED');

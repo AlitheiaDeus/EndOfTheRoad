@@ -1,69 +1,49 @@
-export const VEHICLES = {
-  rusty_tricycle: {
-    id: "rusty_tricycle",
-    name: "Rusty Tricycle",
-    tier: 1,
-    fuel_per_area: 0,
-    travel_exertion: 8,
-    weather_protection: 0.0,
-    is_live_in_shelter: false,
-    passenger_slots: 4,
-    trunk_slots: 3,
-    max_integrity: 50,
-    max_fuel: 0,
-    price: 0,
-    desc: "Fallback pedal frame if your ride is wrecked. Exposed to weather; zero fuel needed, heavy effort."
-  },
-  delivery_moped: {
-    id: "delivery_moped",
-    name: "Delivery Moped",
-    tier: 2,
-    fuel_per_area: 6,
-    travel_exertion: 2,
-    weather_protection: 0.35,
-    is_live_in_shelter: false,
-    passenger_slots: 4,
-    trunk_slots: 5,
-    max_integrity: 100,
-    max_fuel: 70,
-    price: 120,
-    desc: "Courier moped with rear delivery box. Nimble and frugal, but exposed overnight."
-  },
-  live_in_rv: {
-    id: "live_in_rv",
-    name: "Live-In RV",
-    tier: 3,
-    fuel_per_area: 13,
-    travel_exertion: 1,
-    weather_protection: 0.95,
-    is_live_in_shelter: true,
-    passenger_slots: 6,
-    trunk_slots: 18,
-    max_integrity: 160,
-    max_fuel: 140,
-    price: 340,
-    supported_mounts: ["roof_solar", "fresh_water_tank", "cabin_galley_toilet"],
-    desc: "Insulated mobile shelter. Enables full-ceiling road sleep and internal temperature/bladder care."
-  }
-};
+/**
+ * Playable vehicle chassis tiers.
+ */
+export const VEHICLE_ORDER = ['rusty_trike', 'delivery_moped', 'camper_van'];
 
-export const MOUNTS = {
-  roof_solar: {
-    id: "roof_solar",
-    name: "Roof Solar Array",
-    price: 75,
-    desc: "Reduces RV fuel draw by 2/area and stabilizes cabin warmth/cooling."
-  },
-  fresh_water_tank: {
-    id: "fresh_water_tank",
-    name: "Fresh Water Tank",
-    price: 60,
-    desc: "Restores +12 Hygiene automatically on every RV sleep cycle."
-  },
-  cabin_galley_toilet: {
-    id: "cabin_galley_toilet",
-    name: "Cabin Galley & Toilet",
-    price: 85,
-    desc: "Instant zero-penalty internal bladder relief and +5 bonus Morale on RV sleep."
-  }
-};
+export const VEHICLES = Object.freeze({
+  rusty_trike: Object.freeze({
+    id: 'rusty_trike',
+    name: 'Rusty Trike',
+    maxFuel: 0,
+    fuelPerArea: 0,
+    pedalCh1PerArea: 18,
+    maxHull: 60,
+    hullWearPerArea: 3,
+    trunkSlots: 4,
+    shelter: false,
+    weatherMitigation: 0.0,
+    costCredits: 0,
+    desc: 'Chain-driven salvage trike. No roof, no tank, runs on legwork.',
+  }),
+  delivery_moped: Object.freeze({
+    id: 'delivery_moped',
+    name: 'Delivery Moped',
+    maxFuel: 100,
+    fuelPerArea: 11,
+    pedalCh1PerArea: 4,
+    maxHull: 100,
+    hullWearPerArea: 3,
+    trunkSlots: 10,
+    shelter: false,
+    weatherMitigation: 0.35,
+    costCredits: 120,
+    desc: 'Two-stroke courier moped with a cracked rain canopy.',
+  }),
+  camper_van: Object.freeze({
+    id: 'camper_van',
+    name: 'Camper Van',
+    maxFuel: 160,
+    fuelPerArea: 22,
+    pedalCh1PerArea: 2,
+    maxHull: 180,
+    hullWearPerArea: 2,
+    trunkSlots: 24,
+    shelter: true,
+    weatherMitigation: 0.9,
+    costCredits: 320,
+    desc: 'Insulated panel van with bunk, stove, and chemical toilet.',
+  }),
+});

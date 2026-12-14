@@ -1,105 +1,62 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MyLongDrive</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23101718'/%3E%3Cpath d='M5 22 L27 22' stroke='%233fa396' stroke-width='3'/%3E%3Ccircle cx='11' cy='21' r='4' fill='%23e7efef' stroke='%23101718' stroke-width='1.5'/%3E%3Ccircle cx='22' cy='21' r='4' fill='%23e7efef' stroke='%23101718' stroke-width='1.5'/%3E%3Cpath d='M9 17 L14 10 L23 12 L24 17 Z' fill='%23c98b4b'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./styles.css">
+<title>Patchwork Mile</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23D99B26' stroke-width='2'%3E%3Crect x='2' y='2' width='20' height='20' fill='%23111210' stroke='%23090A08'/%3E%3Cpath d='M4 17h16M7 14l2-5h6l2 5'/%3E%3Ccircle cx='8' cy='17' r='2'/%3E%3Ccircle cx='16' cy='17' r='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body>
 <div id="app">
-  <!-- Full-Width Viewport: On-road encounters OR zoomed-out stop/trunk overview -->
-  <section id="viewport-panel">
-    <canvas id="cruise-canvas"></canvas>
-    <div id="vignette-stage"></div>
-
-    <!-- Floating Top-Left: Working Title + Location + Clock + Weather -->
-    <div class="hud-float hud-top-left">
-      <span class="hud-brand">MYLONGDRIVE</span>
-      <span class="hud-pill hud-zone-pill" id="hud-zone">Listsal · Mile 1</span>
-      <span class="hud-pill" id="hud-clock">Day 1 · 08:00</span>
-      <span class="hud-pill" id="viewport-weather">Driving Sleet</span>
+  <!-- 1. Top Telemetry Bar (~38px fixed) -->
+  <header id="top-bar">
+    <div class="top-left">
+      <div class="zone-badge" id="hud-zone-badge">
+        <span class="zone-strip" id="hud-zone-strip"></span>
+        <span id="hud-zone-name">PERMAFROST</span>
+      </div>
+      <span class="telem-cell" id="hud-area">AREA 01 / 07</span>
+      <span class="telem-cell" id="hud-miles">MILE 0</span>
+      <span class="telem-cell" id="hud-clock">DAY 1 · 08:00</span>
     </div>
 
-    <!-- Floating Top-Right: Settlement Credit + Dev Gallery (--dev) + Theme Toggle + Save -->
-    <div class="hud-float hud-top-right">
-      <span class="hud-pill" id="hud-settlement-pts" style="display:none;"></span>
-      <a id="btn-dev-gallery" href="./dev_gallery.html" target="_blank" class="hud-pill" style="display:none; text-decoration:none; border-color:var(--chrome-accent); color:var(--chrome-accent);">Dev Gallery</a>
-      <button id="btn-toggle-theme" class="chrome-btn btn-sm" title="Switch Dark / Light mode">Dark</button>
-      <button id="btn-open-save" class="chrome-btn btn-sm">Save / New</button>
-    </div>
+    <div class="top-center" id="hud-landmark-tracker"></div>
 
-    <!-- Floating Bottom-Left: Active Rig / Mode Badge -->
-    <div class="hud-float hud-bot-left">
-      <span class="hud-pill hud-mode-pill" id="viewport-badge">CRUISE · Delivery Moped</span>
+    <div class="top-right">
+      <span class="telem-cell telem-rig" id="hud-vehicle-readout">FUEL 85% · HULL 95%</span>
+      <span class="telem-cell telem-mask" id="hud-mask-indicator">EXPOSED</span>
+      <button type="button" class="dossier-btn btn-sm" id="btn-top-save">SAVE</button>
+      <button type="button" class="dossier-btn btn-sm btn-danger" id="btn-top-reset">RESET</button>
     </div>
+  </header>
 
-    <!-- Floating Bottom-Right: Diegetic-Only 6 Phased Status Icons (zero text labels; hover for details) -->
-    <div class="hud-float hud-bot-right diegetic-strip" id="status-strip"></div>
+  <!-- 2. Viewport Stage (~54% remaining height) -->
+  <section id="stage-wrap">
+    <canvas id="stage-canvas"></canvas>
+    <div id="stage-caption">
+      <span id="stage-mode-label">CRUISE · DELIVERY MOPED</span>
+      <span id="stage-weather-label">DRIVING SLEET</span>
+    </div>
+    <div id="status-strip" aria-label="Survivor Telemetry"></div>
   </section>
 
-  <!-- Tabbed Command Deck: Movement/Stops/Combat, Cargo/Equipment, Rig/Status, Factions/Log -->
-  <main id="command-deck">
-    <nav class="deck-tabs" id="deck-tabs">
-      <button class="deck-tab active" data-deck-tab="road" id="tab-btn-road">Road &amp; Stops</button>
-      <button class="deck-tab" data-deck-tab="cargo" id="tab-btn-cargo">Cargo &amp; Gear</button>
-      <button class="deck-tab" data-deck-tab="rig" id="tab-btn-rig">Rig &amp; Status</button>
-      <button class="deck-tab" data-deck-tab="factions" id="tab-btn-factions">Factions &amp; Log</button>
-      <div class="deck-tab-spacer"></div>
-      <div class="deck-quick-care" id="quick-care-bar"></div>
-    </nav>
+  <!-- 3. Bottom Command Console (~46% remaining height, 3 rigid columns) -->
+  <main id="console-grid">
+    <!-- Left Column (24%): Survivor Dossier -->
+    <aside id="dossier-col" class="console-col"></aside>
 
-    <section class="deck-body" id="deck-body">
-      <div class="deck-pane active" id="pane-road">
-        <div id="context-panel-body"></div>
-      </div>
-      <div class="deck-pane" id="pane-cargo">
-        <div id="cargo-tab-body"></div>
-      </div>
-      <div class="deck-pane" id="pane-rig">
-        <div id="rig-summary-body"></div>
-      </div>
-      <div class="deck-pane" id="pane-factions">
-        <div class="factions-log-grid">
-          <div id="rep-strip"></div>
-          <div class="log-panel">
-            <div class="section-head">
-              <span>Field Log</span>
-              <span id="log-count-badge">0 entries</span>
-            </div>
-            <div class="log-list" id="log-list"></div>
-          </div>
-        </div>
-      </div>
-    </section>
+    <!-- Center Column (52%): Tactical Deck -->
+    <section id="tactical-col" class="console-col"></section>
+
+    <!-- Right Column (24%): Field Log -->
+    <aside id="log-col" class="console-col"></aside>
   </main>
 </div>
 
-<!-- Save / Export / Import / New Run Modal -->
-<div class="modal-backdrop" id="save-modal">
-  <div class="modal-box">
-    <div class="modal-header">
-      <span>Save / Export / Import State JSON</span>
-      <button id="btn-close-save" class="chrome-btn btn-sm">Close</button>
-    </div>
-    <div class="modal-body" id="save-modal-body"></div>
-  </div>
-</div>
-
-<!-- Capture Outcome Modal (City Jail / Raider Camp) -->
-<div class="modal-backdrop" id="capture-modal">
-  <div class="modal-box" style="width:min(540px, 95vw);">
-    <div class="modal-header">
-      <span id="capture-modal-title">Captured</span>
-      <span></span>
-    </div>
-    <div class="modal-body" id="capture-modal-body"></div>
-  </div>
-</div>
-
-<!-- Viewport-Clamped Tooltip Portal -->
-<div id="tooltip-portal"></div>
+<!-- Modals & Tooltips -->
+<div id="modal-root"></div>
+<div id="tooltip-portal" role="tooltip"></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

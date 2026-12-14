@@ -1,399 +1,364 @@
-import { CONFIG } from "../config.js";
-import { VEHICLES } from "../data/vehicles.js";
-import { ITEMS } from "../data/items.js";
-import { CH3_CONDITIONS, OOPSIE_TABLE } from "../data/conditions.js";
-import { HOSTILITY_TIERS, ZONES } from "../data/zones.js";
-import { clamp, pushLog } from "./state.js";
-import { damageVehicle, getEquipmentBonuses, hasItemAnywhere } from "./cargo_barter.js";
-import { startDefensiveRaid } from "./raid.js";
+/**
+ * Four-Channel Physiological Engine (CH1 Exertion, CH2 Acute Stress, CH3 Bodily Toll, CH4 Fortitude).
+ * Zero DOM dependencies.
+ */
+import { CONFIG } from '../config.js';
+import { CONDITIONS, EXPOSURE_TABLE } from '../data/conditions.js';
+import { ITEMS } from '../data/items.js';
+import { VEHICLES } from '../data/vehicles.js';
+import { ZONES } from '../data/zones.js';
+import { nextFloat } from './rng.js';
+import { addLog, clamp } from './state.js';
 
-export function effectiveCh1Max(state) {
-  const ch1 = state.player_state.channels.ch1_exertion;
-  const capPenalty = state.player_state.channels.ch3_bodily_toll.reduce(
-    (sum, tok) => sum + (tok.treated ? Math.ceil(tok.ch1_cap_penalty / 2) : tok.ch1_cap_penalty),
-    0
-  );
-  return Math.max(15, Math.round(ch1.current_max - capPenalty));
+export function getCh3CapPenalty(state) {
+  return state.channels.ch3.reduce((sum, c) => sum + (c.ch1CapPenalty || 0), 0);
 }
 
-export function getTotalSkillPenalty(state) {
-  return state.player_state.channels.ch3_bodily_toll.reduce(
-    (sum, tok) => sum + (tok.treated ? Math.ceil(tok.skill_penalty / 2) : tok.skill_penalty),
-    0
-  );
+export function getEffectiveCh1Max(state) {
+  return Math.max(20, state.channels.ch1.currentMax - getCh3CapPenalty(state));
 }
 
-export function recomputeCh2(state) {
-  const ch2 = state.player_state.channels.ch2_acute_stress;
-  const ch3Pain = state.player_state.channels.ch3_bodily_toll.reduce(
-    (sum, tok) => sum + (tok.treated ? Math.ceil(tok.pain_leak / 2) : tok.pain_leak),
-    0
-  );
-  ch2.sources.pain = Math.round(ch3Pain + ch2.acute_pain);
-  const raw =
-    ch2.sources.pain +
-    ch2.sources.temperature +
-    ch2.sources.bladder +
-    ch2.sources.breath +
-    ch2.sources.shock;
-  const supp = (ch2.suppression_minutes || 0) > 0 ? ch2.suppression : 0;
-  ch2.value = clamp(Math.round(raw - supp), 0, 100);
-  return ch2.value;
+export function getCh2Band(total) {
+  const t = CONFIG.CH2_THRESHOLDS;
+  if (total >= t.critical) return 'critical';
+  if (total >= t.severe) return 'severe';
+  if (total >= t.moderate) return 'moderate';
+  if (total >= t.mild) return 'mild';
+  return 'calm';
 }
 
-export function addCh2Source(state, key, delta) {
-  const ch2 = state.player_state.channels.ch2_acute_stress;
-  ch2.sources[key] = clamp(Math.round((ch2.sources[key] || 0) + delta), 0, 60);
-  return recomputeCh2(state);
+export function recomputeCh2Total(state) {
+  const ch2 = state.channels.ch2;
+  const painFromWounds = state.channels.ch3.reduce((sum, c) => {
+    const mult = c.treated ? CONFIG.CH3_TREATED_PAIN_MULT : 1;
+    return sum + (c.painLeak || 0) * mult;
+  }, 0);
+  ch2.pain = clamp(Math.max(ch2.pain, painFromWounds), 0, 100);
+  ch2.temperature = clamp(ch2.temperature, 0, 100);
+  ch2.bladder = clamp(ch2.bladder, 0, 100);
+  ch2.shock = clamp(ch2.shock, 0, 100);
+  ch2.total = clamp(Math.round(ch2.pain + ch2.temperature + ch2.bladder + ch2.shock), 0, 100);
+  return ch2.total;
 }
 
-export function addCh4Delta(state, delta) {
-  const ch4 = state.player_state.channels.ch4_mental_fortitude;
-  ch4.current = clamp(Math.round(ch4.current + delta), 0, ch4.max);
-  return ch4.current;
+export function getProtectionStats(state) {
+  const outfit = state.equip.outfit ? ITEMS[state.equip.outfit] : null;
+  const mask = state.equip.mask ? ITEMS[state.equip.mask] : null;
+  const weapon = state.equip.weapon ? ITEMS[state.equip.weapon] : null;
+  const tool = state.equip.tool ? ITEMS[state.equip.tool] : null;
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+
+  const coldProt = clamp((outfit?.coldProt || 0) + (vehicle.weatherMitigation || 0) * 0.45, 0, 0.92);
+  const heatProt = clamp((outfit?.heatProt || 0) + (vehicle.weatherMitigation || 0) * 0.35, 0, 0.92);
+  const sporeProt = clamp((outfit?.sporeProt || 0) + (mask?.sporeProt || 0), 0, 0.95);
+  const armor = (outfit?.armor || 0);
+  const concealment = Boolean(mask?.concealment);
+  const hasTarp = state.equip.tool === 'canvas_tarp'
+    || state.cargo.goBag.includes('canvas_tarp')
+    || state.cargo.trunk.includes('canvas_tarp');
+
+  return {
+    coldProt,
+    heatProt,
+    sporeProt,
+    armor,
+    concealment,
+    hasTarp,
+    weaponDamage: weapon?.damage || 8,
+    weaponCh1Cost: weapon?.ch1Cost || 7,
+    toolId: tool?.id || null,
+  };
 }
 
-export function addCh3Condition(state, condId) {
-  const def = CH3_CONDITIONS[condId];
-  if (!def) return null;
-  const existing = state.player_state.channels.ch3_bodily_toll.find((c) => c.id === condId);
+/**
+ * Spends CH1 exertion. Heavy efforts or deep-fatigue spending lower currentMax until sleep.
+ */
+export function spendCh1(state, amount) {
+  const amt = Math.max(0, Number(amount) || 0);
+  if (amt === 0) return;
+  const ch1 = state.channels.ch1;
+  const stimActive = ch1.stimMinutes > 0;
+  const effectiveSpend = stimActive ? amt * 0.45 : amt;
+
+  const wasDamped = ch1.current <= CONFIG.CH1_SPRING_THRESHOLD;
+  ch1.current = clamp(ch1.current - effectiveSpend, 0, getEffectiveCh1Max(state));
+
+  if (!stimActive && (amt >= CONFIG.CH1_HEAVY_THRESHOLD || wasDamped)) {
+    const capLoss = Math.max(1, Math.round(amt * CONFIG.CH1_HEAVY_SPEND_CAP_RATIO));
+    ch1.currentMax = clamp(ch1.currentMax - capLoss, 35, ch1.baseMax);
+    ch1.current = Math.min(ch1.current, getEffectiveCh1Max(state));
+  }
+}
+
+export function addCondition(state, conditionId, sourceText = null) {
+  const tpl = CONDITIONS[conditionId];
+  if (!tpl) return null;
+
+  const existing = state.channels.ch3.find((c) => c.id === conditionId);
   if (existing) {
-    existing.minutes_remaining = Math.min(
-      def.base_minutes * 2,
-      existing.minutes_remaining + Math.floor(def.base_minutes / 2)
-    );
+    existing.severity = Math.min(5, existing.severity + 1);
+    existing.minutesRemaining = Math.max(existing.minutesRemaining, tpl.durationMinutes);
     existing.treated = false;
-    recomputeCh2(state);
+    recomputeCh2Total(state);
+    addLog(state, 'trauma', `${tpl.name} worsened.`);
+    checkLethalTrauma(state);
     return existing;
   }
+
   const token = {
-    id: def.id,
-    name: def.name,
-    category: def.category,
-    severity: def.severity,
-    minutes_remaining: def.base_minutes,
-    max_minutes: def.base_minutes,
+    uid: state.nextUid++,
+    id: tpl.id,
+    name: tpl.name,
+    severity: tpl.severity,
+    minutesRemaining: tpl.durationMinutes,
     treated: false,
-    required_treatment: def.required_treatment,
-    ch1_cap_penalty: def.ch1_cap_penalty,
-    pain_leak: def.pain_leak,
-    skill_penalty: def.skill_penalty
+    ch1CapPenalty: tpl.ch1CapPenalty,
+    painLeak: tpl.painLeak,
+    requiredTreatment: tpl.requiredTreatment,
   };
-  state.player_state.channels.ch3_bodily_toll.push(token);
-  recomputeCh2(state);
+  state.channels.ch3.push(token);
+  state.channels.ch1.current = Math.min(state.channels.ch1.current, getEffectiveCh1Max(state));
+  recomputeCh2Total(state);
+  addLog(state, 'trauma', sourceText || `Inflicted: ${tpl.name}.`);
+  checkLethalTrauma(state);
   return token;
 }
 
-export function spendCh1(state, cost) {
-  const ch1 = state.player_state.channels.ch1_exertion;
-  const effMax = effectiveCh1Max(state);
-  const actualCost = (ch1.stim_buffer_minutes || 0) > 0 ? Math.ceil(cost * 0.7) : cost;
-  const isHeavy = actualCost > 12 || ch1.current <= Math.floor(effMax * 0.45);
-
-  ch1.current = clamp(ch1.current - actualCost, 0, effMax);
-
-  if (isHeavy) {
-    ch1.curve_mode = "damped";
-    ch1.recent_heavy_spend += actualCost;
-    ch1.decay_accum += Math.max(1, Math.round(actualCost * 0.14));
-  } else {
-    ch1.decay_accum += Math.floor(actualCost * 0.05);
+export function treatCondition(state, uid, medItemId) {
+  const cond = state.channels.ch3.find((c) => c.uid === uid);
+  const item = ITEMS[medItemId];
+  if (!cond || !item) return { ok: false, reason: 'Invalid target or item.' };
+  if (cond.treated) return { ok: false, reason: 'Already dressed.' };
+  if (cond.requiredTreatment === 'clinic') {
+    return { ok: false, reason: 'Requires Checkpoint Clinic care.' };
   }
-
-  if (ch1.decay_accum >= 1) {
-    ch1.current_max = Math.max(30, ch1.current_max - ch1.decay_accum);
-    ch1.decay_accum = 0;
+  if (item.treats !== cond.requiredTreatment) {
+    return { ok: false, reason: `Needs ${cond.requiredTreatment}.` };
   }
-  ch1.current = Math.min(ch1.current, effectiveCh1Max(state));
-  return actualCost;
-}
-
-export function pickCh2SpilloverCondition(state) {
-  const s = state.player_state.channels.ch2_acute_stress.sources;
-  const z = state.world_state.current_zone;
-  if (s.bladder >= s.temperature && s.bladder >= s.pain) return "renal_spasm";
-  if (s.temperature >= s.pain) {
-    if (z === "permafrost") return "frostnip";
-    if (z === "drought") return "heat_exhaustion";
-    if (z === "storm") return "soaked_chill_rash";
-    if (z === "frontier") return "anomalous_vertigo";
-    if (z === "urban_ruins") return "necrotic_bite";
-    return "spore_cough";
-  }
-  return "cracked_rib";
-}
-
-// Strict integer-minute progression (zero fractional half-units!)
-export function advanceMinutes(state, rawMinutes = 5, opts = {}) {
-  const minutes = Math.max(0, Math.round(rawMinutes));
-  if (minutes === 0) return;
-
-  const {
-    sheltered = false,
-    skipCh1Recovery = false,
-    ambientTempFactor = 1.0
-  } = opts;
-
-  const ws = state.world_state;
-  const z = ZONES[ws.current_zone];
-  const veh = VEHICLES[state.vehicle_state.chassis_id];
-  const ch1 = state.player_state.channels.ch1_exertion;
-  const ch2 = state.player_state.channels.ch2_acute_stress;
-  const ch4 = state.player_state.channels.ch4_mental_fortitude;
-  const ch3List = state.player_state.channels.ch3_bodily_toll;
-  const eq = getEquipmentBonuses(state);
-
-  ws.time_minutes += minutes;
-  if (ch1.stim_buffer_minutes > 0) ch1.stim_buffer_minutes = Math.max(0, ch1.stim_buffer_minutes - minutes);
-  if (ch2.suppression_minutes > 0) {
-    ch2.suppression_minutes = Math.max(0, ch2.suppression_minutes - minutes);
-    if (ch2.suppression_minutes === 0) ch2.suppression = 0;
-  }
-
-  // Integer wound healing: treated heals 2x minutes, untreated heals 1x minutes
-  for (let i = ch3List.length - 1; i >= 0; i--) {
-    const tok = ch3List[i];
-    const heal = tok.treated ? minutes * 2 : minutes;
-    tok.minutes_remaining = Math.max(0, tok.minutes_remaining - heal);
-    if (tok.minutes_remaining === 0) {
-      pushLog(state, `Recovered from ${tok.name}.`, "good");
-      ch3List.splice(i, 1);
-    }
-  }
-
-  // Accumulate whole 30-minute physiological blocks cleanly
-  ws.minute_accum = (ws.minute_accum || 0) + minutes;
-  const blocks = Math.floor(ws.minute_accum / 30);
-  ws.minute_accum = ws.minute_accum % 30;
-
-  for (let b = 0; b < blocks; b++) {
-    ch2.acute_pain = Math.max(0, ch2.acute_pain - 3);
-    ch2.sources.shock = Math.max(0, ch2.sources.shock - 3);
-    ch2.sources.breath = Math.max(0, ch2.sources.breath - 5);
-    ch2.sources.bladder = clamp(ch2.sources.bladder + 2, 0, 45);
-
-    let prot = Math.min(1.0, veh.weather_protection + eq.temp_retention);
-    if (sheltered) prot = 1.0;
-    if (state.vehicle_state.mounts.includes("roof_solar")) prot = Math.min(1.0, prot + 0.05);
-    const civMitigation = ws.settlement ? 0.65 : 1.0;
-    const targetTemp = Math.round(z.ambient_temp_target * (1 - prot) * ambientTempFactor * civMitigation);
-    if (ch2.sources.temperature < targetTemp) {
-      ch2.sources.temperature = Math.min(targetTemp, ch2.sources.temperature + 3);
-    } else if (ch2.sources.temperature > targetTemp) {
-      ch2.sources.temperature = Math.max(targetTemp, ch2.sources.temperature - 4);
-    }
-
-    const sporeFilter = 1 - (eq.spore_filter || 0);
-    const hygDrop = sheltered ? 0 : Math.max(1, Math.round(z.ambient_hygiene_drain * (1 - prot * 0.5) * sporeFilter * civMitigation));
-    state.player_state.hygiene = clamp(state.player_state.hygiene - hygDrop, 0, 100);
-
-    // Mycelium Forest hallucinogenic spore drift when unfiltered
-    if (z.hallucinogenic_spores && !sheltered && (eq.spore_filter || 0) < 0.25) {
-      addCh4Delta(state, -2);
-    }
-
-    const ch2Val = recomputeCh2(state);
-    const ch4Buffer = ch4.current >= 70 ? 0.65 : 1.0;
-
-    if (ch2Val >= CONFIG.CH2_THRESHOLDS.severe) {
-      ch1.current = Math.max(0, ch1.current - Math.round(5 * ch4Buffer));
-      ch1.current_max = Math.max(30, ch1.current_max - 1);
-      addCh4Delta(state, -Math.round(3 * ch4Buffer));
-      ch2.overflow_blocks = (ch2.overflow_blocks || 0) + 1;
-      if (ch2.overflow_blocks >= 3) {
-        ch2.overflow_blocks = 0;
-        const spillCond = pickCh2SpilloverCondition(state);
-        addCh3Condition(state, spillCond);
-        pushLog(state, `Prolonged severe stress caused ${CH3_CONDITIONS[spillCond].name}!`, "danger");
-      }
-    } else if (ch2Val >= CONFIG.CH2_THRESHOLDS.moderate) {
-      ch1.current = Math.max(0, ch1.current - Math.round(2 * ch4Buffer));
-      addCh4Delta(state, -Math.round(2 * ch4Buffer));
-      ch2.overflow_blocks = Math.max(0, (ch2.overflow_blocks || 0) - 1);
-    } else {
-      ch2.overflow_blocks = 0;
-    }
-
-    if (state.player_state.hygiene < 30) addCh4Delta(state, -2);
-    if (!sheltered && prot < 0.2 && z.ambient_temp_target >= 20) addCh4Delta(state, -2);
-
-    if (!skipCh1Recovery && ch2Val < CONFIG.CH2_THRESHOLDS.severe) {
-      const effMax = effectiveCh1Max(state);
-      if (ch1.curve_mode === "spring") {
-        ch1.current = Math.min(effMax, ch1.current + 8);
-      } else {
-        const regen = (ch1.stim_buffer_minutes || 0) > 0 ? 5 : 3;
-        ch1.current = Math.min(effMax, ch1.current + regen);
-        ch1.recent_heavy_spend = Math.max(0, ch1.recent_heavy_spend - 8);
-        if (ch1.recent_heavy_spend === 0 && ch1.current >= Math.floor(effMax * 0.65)) {
-          ch1.curve_mode = "spring";
-        }
-      }
-    }
-
-    ch1.current = clamp(Math.round(ch1.current), 0, effectiveCh1Max(state));
-  }
-  recomputeCh2(state);
-}
-
-// Compatibility shim
-export function advanceTicks(state, ticks = 1, opts = {}) {
-  advanceMinutes(state, Math.round(ticks * 30), opts);
-}
-
-export function relieveBladder(state, mode = "bush") {
-  const ch2 = state.player_state.channels.ch2_acute_stress;
-  const hasRvToilet =
-    state.vehicle_state.is_live_in_shelter &&
-    (state.vehicle_state.mounts.includes("cabin_galley_toilet") || mode === "rv");
-
-  if (mode === "rv" && !state.vehicle_state.is_live_in_shelter) {
-    return { ok: false, msg: "Requires Live-In RV cabin." };
-  }
-
-  ch2.sources.bladder = 0;
-  recomputeCh2(state);
-  advanceMinutes(state, 5, { sheltered: hasRvToilet || mode === "stop" });
-  if (hasRvToilet || mode === "stop") {
-    pushLog(state, "Used restroom cleanly.", "good");
-  } else {
-    state.player_state.hygiene = Math.max(0, state.player_state.hygiene - 3);
-    pushLog(state, "Stepped off the shoulder for a roadside stop (-3 Hygiene).", "normal");
-  }
+  cond.treated = true;
+  ch2DropPainForTreat(state, cond);
+  recomputeCh2Total(state);
+  addLog(state, 'trauma', `Treated ${cond.name} with ${item.name}.`);
   return { ok: true };
 }
 
-export function applyMedicalTreatment(state, itemId) {
-  const list = state.player_state.channels.ch3_bodily_toll;
-  const target = list.find(
-    (c) =>
-      !c.treated &&
-      (c.required_treatment === itemId ||
-        (ITEMS[itemId]?.treatment_for && ITEMS[itemId].treatment_for.includes(c.category)))
+function ch2DropPainForTreat(state, cond) {
+  const drop = (cond.painLeak || 0) * (1 - CONFIG.CH3_TREATED_PAIN_MULT);
+  state.channels.ch2.pain = Math.max(0, state.channels.ch2.pain - drop);
+}
+
+export function relieveCh2(state, source, amount) {
+  const ch2 = state.channels.ch2;
+  if (source === 'all') {
+    ch2.pain = Math.max(0, ch2.pain - amount);
+    ch2.temperature = Math.max(0, ch2.temperature - amount);
+    ch2.bladder = Math.max(0, ch2.bladder - amount);
+    ch2.shock = Math.max(0, ch2.shock - amount);
+  } else if (source in ch2 && source !== 'total' && source !== 'criticalMinutes') {
+    ch2[source] = Math.max(0, ch2[source] - amount);
+  }
+  recomputeCh2Total(state);
+}
+
+export function checkLethalTrauma(state) {
+  const untreatedSeverity = state.channels.ch3
+    .filter((c) => !c.treated)
+    .reduce((sum, c) => sum + c.severity, 0);
+  if (untreatedSeverity >= CONFIG.CH3_LETHAL_UNTREATED_SEVERITY) {
+    state.gameOver = true;
+    state.gameOverReason = 'Catastrophic untreated trauma overwhelmed your body.';
+    addLog(state, 'trauma', 'Collapsed from untreated injuries.');
+  }
+}
+
+/**
+ * Advances simulation clock by whole integer minutes and updates all 4 channels.
+ */
+export function applyTimeTick(state, minutes, context = {}) {
+  const mins = Math.max(1, Math.round(Number(minutes) || 0));
+  state.clock.totalMinutes += mins;
+  const ticks10 = mins / 10;
+
+  const ch1 = state.channels.ch1;
+  const ch2 = state.channels.ch2;
+  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  const prot = getProtectionStats(state);
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+
+  // Stimulant timer decay
+  if (ch1.stimMinutes > 0) {
+    ch1.stimMinutes = Math.max(0, ch1.stimMinutes - mins);
+  }
+
+  // CH3 wound healing progression
+  const healedNames = [];
+  for (let i = state.channels.ch3.length - 1; i >= 0; i--) {
+    const cond = state.channels.ch3[i];
+    const speed = cond.treated ? CONFIG.CH3_TREATED_HEAL_MULT : 1;
+    cond.minutesRemaining -= mins * speed;
+    if (cond.minutesRemaining <= 0) {
+      healedNames.push(cond.name);
+      state.channels.ch3.splice(i, 1);
+    }
+  }
+  for (const name of healedNames) {
+    addLog(state, 'trauma', `${name} healed completely.`);
+  }
+
+  // CH2 source updates
+  if (!context.resting && !context.sheltered) {
+    const envMult = zone.id === 'permafrost'
+      ? (1 - prot.coldProt)
+      : zone.id === 'dustbowl'
+        ? (1 - prot.heatProt)
+        : 0.5;
+    ch2.temperature += zone.tempStressPer10M * ticks10 * Math.max(0.08, envMult);
+  } else if (vehicle.shelter || context.warmed) {
+    ch2.temperature = Math.max(0, ch2.temperature - 3.5 * ticks10);
+  }
+
+  if (vehicle.shelter && context.resting) {
+    ch2.bladder = Math.max(0, ch2.bladder - 5 * ticks10);
+  } else if (!context.toiletRelieved) {
+    ch2.bladder += CONFIG.CH2_BLADDER_GAIN_PER_10M * ticks10;
+  }
+
+  ch2.shock = Math.max(0, ch2.shock - CONFIG.CH2_SHOCK_DECAY_PER_10M * ticks10);
+  // Pain decays slightly above wound baseline
+  const woundPainBase = state.channels.ch3.reduce(
+    (s, c) => s + c.painLeak * (c.treated ? CONFIG.CH3_TREATED_PAIN_MULT : 1),
+    0
   );
-  if (!target) return null;
-  target.treated = true;
-  recomputeCh2(state);
-  return target;
-}
+  if (ch2.pain > woundPainBase) {
+    ch2.pain = Math.max(woundPainBase, ch2.pain - 1.5 * ticks10);
+  }
 
-export function rollSleepingRoughExposure(state, forcedRoll = null) {
-  const z = ZONES[state.world_state.current_zone];
-  const eq = getEquipmentBonuses(state);
-  const host = HOSTILITY_TIERS[state.world_state.hostility] || HOSTILITY_TIERS.calm;
-  const r = forcedRoll !== null ? forcedRoll : Math.random();
-  const entry = z.exposure_table.find((e) => r <= e.prob) || z.exposure_table[z.exposure_table.length - 1];
-  let interrupted = false;
-  if (entry.cond === "soaked_chill_rash" && eq.waterproof) {
-    pushLog(state, "Waterproof outerwear shed the damp overnight (no chill rash).", "good");
-    return { ...entry, cond: null, interrupted: false };
+  const ch2Total = recomputeCh2Total(state);
+
+  // CH1 recovery: spring (>40) vs damped (<=40) unless explicitly suppressed (e.g. heavy combat/pedaling)
+  const effMax = getEffectiveCh1Max(state);
+  if (!context.noCh1Recovery) {
+    const rate = ch1.current > CONFIG.CH1_SPRING_THRESHOLD
+      ? CONFIG.CH1_SPRING_RECOVERY_PER_10M
+      : CONFIG.CH1_DAMPED_RECOVERY_PER_10M;
+    ch1.current = clamp(ch1.current + rate * ticks10, 0, effMax);
   }
-  if (entry.cond) {
-    addCh3Condition(state, entry.cond);
-    interrupted = true;
+
+  // CH2 spillover into CH1 & CH4
+  const band = getCh2Band(ch2Total);
+  if (band === 'moderate') {
+    ch1.current = clamp(ch1.current - CONFIG.CH2_MODERATE_CH1_DRAIN_PER_10M * ticks10, 0, effMax);
+    state.channels.ch4 = clamp(state.channels.ch4 - CONFIG.CH2_MODERATE_CH4_DRAIN_PER_10M * ticks10, 0, 100);
+  } else if (band === 'severe' || band === 'critical') {
+    ch1.current = clamp(ch1.current - CONFIG.CH2_SEVERE_CH1_DRAIN_PER_10M * ticks10, 0, effMax);
+    state.channels.ch4 = clamp(state.channels.ch4 - CONFIG.CH2_SEVERE_CH4_DRAIN_PER_10M * ticks10, 0, 100);
   }
-  if (entry.ambush && (forcedRoll !== null || Math.random() < host.ambush_mult)) {
-    interrupted = true;
-    addCh2Source(state, "shock", 18);
-    const dmg = z.patrol_torch_damage || 10;
-    damageVehicle(state, dmg, z.patrol_torch_damage ? "frontier patrol" : "night scavengers");
-    if (!state.active_raid) {
-      startDefensiveRaid(state, {
-        sourceName: `${z.shortName} Night Ambush`,
-        faction: "iron_marauders",
-        skipMinutes: true,
-        withPatrons: false
-      });
+
+  // Sustained critical CH2 spawns a zone-appropriate CH3 condition
+  if (band === 'critical') {
+    ch2.criticalMinutes += mins;
+    if (ch2.criticalMinutes >= CONFIG.CH2_CRITICAL_WOUND_MINUTES) {
+      ch2.criticalMinutes = 0;
+      const condId = zone.id === 'permafrost'
+        ? 'frostbite_nip'
+        : zone.id === 'fungal'
+          ? 'spore_cough'
+          : 'heat_exhaustion';
+      addCondition(state, condId, `Critical stress caused ${CONDITIONS[condId].name}.`);
     }
-  }
-  pushLog(state, `Exposure: ${entry.msg}`, interrupted ? "danger" : "warn");
-  return { ...entry, interrupted };
-}
-
-export function executeRest(state, mode = "auto", forcedExposureRoll = null) {
-  const ch1 = state.player_state.channels.ch1_exertion;
-  const ch2 = state.player_state.channels.ch2_acute_stress;
-  const isRV = state.vehicle_state.is_live_in_shelter;
-  const hasTent = hasItemAnywhere(state, "tarp_tent") || state.world_state.camp_sheltered;
-
-  let resolvedMode = mode;
-  if (resolvedMode === "auto") {
-    if (isRV) resolvedMode = "rv";
-    else if (hasTent) resolvedMode = "tent";
-    else resolvedMode = "rough";
+  } else {
+    ch2.criticalMinutes = Math.max(0, ch2.criticalMinutes - Math.round(mins * 0.5));
   }
 
-  const sheltered = resolvedMode === "rv" || resolvedMode === "inn" || resolvedMode === "rented";
-  advanceMinutes(state, CONFIG.MIN_SLEEP_CYCLE, {
-    sheltered,
-    skipCh1Recovery: true,
-    ambientTempFactor: resolvedMode === "tent" ? 0.45 : 1.0
-  });
-
-  if (resolvedMode === "rv" || resolvedMode === "inn") {
-    ch1.current_max = ch1.base_max;
-    ch1.curve_mode = "spring";
-    ch1.recent_heavy_spend = 0;
-    ch1.current = effectiveCh1Max(state);
-    ch2.sources.temperature = 0;
-    if (resolvedMode === "inn" || state.vehicle_state.mounts.includes("cabin_galley_toilet") || isRV) {
-      ch2.sources.bladder = 0;
-    }
-    if (resolvedMode === "rv" && state.vehicle_state.mounts.includes("fresh_water_tank")) {
-      state.player_state.hygiene = Math.min(100, state.player_state.hygiene + 12);
-    }
-    const bonus = resolvedMode === "rv" && state.vehicle_state.mounts.includes("cabin_galley_toilet") ? 17 : 12;
-    addCh4Delta(state, resolvedMode === "inn" ? 15 : bonus);
-    recomputeCh2(state);
-    const label = resolvedMode === "inn" ? "Secure Inn bed" : "Live-In RV cabin";
-    pushLog(state, `Slept 8 hours in ${label}: full Stamina ceiling restored.`, "good");
-    return { ok: true, mode: resolvedMode, interrupted: false, exposure: null };
-  }
-
-  if (resolvedMode === "rented" || resolvedMode === "tent") {
-    const gain = Math.max(15, Math.round((ch1.base_max - ch1.current_max) * 0.65));
-    ch1.current_max = Math.min(ch1.base_max, ch1.current_max + gain);
-    ch1.curve_mode = "spring";
-    ch1.recent_heavy_spend = 0;
-    ch1.current = effectiveCh1Max(state);
-    if (resolvedMode === "rented") ch2.sources.temperature = 0;
-    addCh4Delta(state, resolvedMode === "rented" ? 8 : 3);
-    recomputeCh2(state);
-    pushLog(
-      state,
-      `Rested 8 hours in ${resolvedMode === "rented" ? "rented bunk" : "pitched tarp-tent"}: partial Stamina recovery.`,
-      "good"
+  // Hygiene decay & fungal spore risk
+  if (!context.resting) {
+    const hygMult = zone.id === 'fungal' ? (1 - prot.sporeProt * 0.65) : 1;
+    state.channels.hygiene = clamp(
+      state.channels.hygiene - zone.hygieneDrainPer10M * ticks10 * hygMult,
+      0,
+      100
     );
-    return { ok: true, mode: resolvedMode, interrupted: false, exposure: null };
+    if (zone.sporeRisk > 0 && context.exposed) {
+      const chance = zone.sporeRisk * (1 - prot.sporeProt);
+      if (nextFloat(state) < chance) {
+        addCondition(state, 'spore_cough', 'Inhaled thick fungal spores.');
+      }
+    }
   }
 
-  const exposure = rollSleepingRoughExposure(state, forcedExposureRoll);
-  const interrupted = exposure.interrupted;
-  const ceilingGain = interrupted ? 3 : 8;
-  ch1.current_max = Math.min(ch1.base_max, ch1.current_max + ceilingGain);
-  ch1.current = Math.min(effectiveCh1Max(state), ch1.current + (interrupted ? 22 : 42));
-  addCh4Delta(state, interrupted ? -11 : -6);
-  recomputeCh2(state);
-  return { ok: true, mode: "rough", interrupted, exposure };
+  // Misery morale drift (filth or cold/wet stress)
+  if (state.channels.hygiene < 30) {
+    state.channels.ch4 = clamp(state.channels.ch4 - 0.8 * ticks10, 0, 100);
+  }
+
+  // Round cleanly for display stability while preventing NaN
+  ch1.current = Math.round(clamp(ch1.current, 0, effMax) * 10) / 10;
+  state.channels.ch4 = Math.round(clamp(state.channels.ch4, 0, 100) * 10) / 10;
+  state.channels.hygiene = Math.round(clamp(state.channels.hygiene, 0, 100) * 10) / 10;
+
+  checkLethalTrauma(state);
 }
 
-export function rollOopsie(state, forcedRoll = null, forcedIndex = null) {
-  const z = ZONES[state.world_state.current_zone];
-  const chance = CONFIG.OOPSIE_ROLL_CHANCE * (z?.oopsie_mult || 1);
-  const r = forcedRoll !== null ? forcedRoll : Math.random();
-  if (r >= chance) return null;
-  const idx =
-    forcedIndex !== null
-      ? clamp(forcedIndex, 0, OOPSIE_TABLE.length - 1)
-      : Math.floor(Math.random() * OOPSIE_TABLE.length);
-  const oops = OOPSIE_TABLE[idx];
-  oops.apply(state, {
-    addCh3Condition,
-    addCh2Source,
-    damageVehicle,
-    addCh4Delta,
-    recomputeCh2
-  });
-  pushLog(state, oops.text, "danger");
-  return oops;
+/**
+ * Sleeps for CONFIG.MINS_PER_SLEEP (420m).
+ * 'inn' or 'camper' cleanly restores CH1 ceiling and morale.
+ * 'rough' gives partial ceiling recovery, drains morale, spikes temp stress, and rolls Exposure Table.
+ */
+export function sleepRest(state, mode = 'rough') {
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const effectiveMode = mode === 'camper' && !vehicle.shelter ? 'rough' : mode;
+  const ch1 = state.channels.ch1;
+
+  if (effectiveMode === 'inn' || effectiveMode === 'camper') {
+    applyTimeTick(state, CONFIG.MINS_PER_SLEEP, { resting: true, sheltered: true, warmed: true });
+    ch1.currentMax = ch1.baseMax;
+    ch1.current = getEffectiveCh1Max(state);
+    relieveCh2(state, 'temperature', 60);
+    relieveCh2(state, 'bladder', 60);
+    relieveCh2(state, 'shock', 40);
+    state.channels.ch4 = clamp(state.channels.ch4 + (effectiveMode === 'inn' ? 14 : 10), 0, 100);
+    addLog(
+      state,
+      'travel',
+      effectiveMode === 'inn'
+        ? 'Slept dry in a locked bunk. Fully rested.'
+        : 'Slept inside Camper Van bunk. Ceiling restored.'
+    );
+    return { mode: effectiveMode, ambush: false };
+  }
+
+  // Sleeping rough
+  const prot = getProtectionStats(state);
+  applyTimeTick(state, CONFIG.MINS_PER_SLEEP, { resting: true, sheltered: false });
+  ch1.currentMax = clamp(ch1.currentMax + 18, 50, ch1.baseMax);
+  ch1.current = Math.min(getEffectiveCh1Max(state), Math.max(ch1.current, Math.round(getEffectiveCh1Max(state) * 0.72)));
+
+  // Weighted roll on EXPOSURE_TABLE
+  const totalW = EXPOSURE_TABLE.reduce((s, e) => s + e.weight, 0);
+  let roll = nextFloat(state) * totalW;
+  let picked = EXPOSURE_TABLE[0];
+  for (const row of EXPOSURE_TABLE) {
+    roll -= row.weight;
+    if (roll <= 0) {
+      picked = row;
+      break;
+    }
+  }
+
+  const tarpFactor = prot.hasTarp ? 0.5 : 1.0;
+  state.channels.ch4 = clamp(state.channels.ch4 + Math.round(picked.ch4Delta * tarpFactor), 0, 100);
+  state.channels.ch2.temperature = clamp(
+    state.channels.ch2.temperature + Math.round(picked.tempSpike * tarpFactor),
+    0,
+    100
+  );
+  recomputeCh2Total(state);
+
+  if (picked.condition && (!prot.hasTarp || nextFloat(state) < 0.5)) {
+    addCondition(state, picked.condition);
+  }
+  addLog(state, picked.condition ? 'trauma' : 'travel', picked.log);
+
+  const ambush = Boolean(picked.ambush && (!prot.hasTarp || nextFloat(state) < 0.6));
+  return { mode: 'rough', outcome: picked.id, ambush };
 }

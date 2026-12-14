@@ -1,177 +1,378 @@
-import { createCruiseRenderer } from "../assets/cruise_art.js";
-import { CONFIG } from "./config.js";
-import { DATA } from "./data/index.js";
-import { ENGINE } from "./engine/index.js";
-import {
-  renderCargoTab,
-  renderQuickCareAndRep,
-  renderRigAndLog,
-  renderStatusStrip,
-  renderTopHud
-} from "./ui/render_hud.js";
-import { renderContextPanel, renderVignette, resetViewState } from "./ui/render_views.js";
-import { openCargoModal, openRaidModal, openSaveModal, renderModalsIfOpen } from "./ui/modals.js";
+/**
+ * Patchwork Mile boot orchestration, /api/autosave hydration, shortcuts, and 60 FPS canvas loop.
+ */
+import { ENGINE } from './engine/index.js';
+import { StageRenderer } from './ui/canvas_stage.js';
+import { renderConsole } from './ui/console.js';
+import { bindTooltipPortal, renderHud } from './ui/hud.js';
+import { renderModals } from './ui/modals.js';
 
-let STATE = ENGINE.createInitialState();
-let ACTIVE_DECK_TAB = "road";
-let AUTOSAVE_TIMER = null;
-const cruiseRenderer = createCruiseRenderer();
+let gameState = ENGINE.createInitialState(Date.now() & 0xffffff);
+const uiState = {
+  activeModal: null,
+  highlightTreat: null,
+  woundUid: null,
+  stopSubView: 'barter',
+  barterPlayerKeys: new Set(),
+  barterTraderIndices: new Set(),
+  cpTariffKeys: new Set(),
+  notice: '',
+};
+
+let saveTimer = null;
+let stageRenderer = null;
+
+async function loadAutosave() {
+  try {
+    const res = await fetch('/api/autosave', { cache: 'no-store' });
+    if (res.status === 200) {
+      const data = await res.json();
+      const valid = ENGINE.validateAndMigrateState(data);
+      if (valid) {
+        gameState = valid;
+        return;
+      }
+    }
+  } catch {
+    // Fall back to fresh run if server autosave absent
+  }
+}
 
 function scheduleAutosave() {
-  if (typeof fetch !== "function") return;
-  if (AUTOSAVE_TIMER) clearTimeout(AUTOSAVE_TIMER);
-  AUTOSAVE_TIMER = setTimeout(() => {
-    fetch("/api/autosave", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: ENGINE.exportSaveString(STATE)
-    }).catch(() => {});
-  }, 300);
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    persistAutosave();
+  }, 250);
 }
 
-function clearServerAutosave() {
-  if (typeof fetch !== "function") return;
-  fetch("/api/autosave", { method: "DELETE" }).catch(() => {});
+async function persistAutosave() {
+  try {
+    await fetch('/api/autosave', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: ENGINE.exportSaveString(gameState),
+    });
+  } catch {
+    // Ignore transient network errors during local dev
+  }
 }
 
-function switchDeckTab(tabId) {
-  ACTIVE_DECK_TAB = tabId;
-  document.querySelectorAll("[data-deck-tab]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.deckTab === tabId);
-  });
-  document.querySelectorAll(".deck-pane").forEach((pane) => {
-    pane.classList.toggle("active", pane.id === `pane-${tabId}`);
-  });
-  renderVignette(STATE, ACTIVE_DECK_TAB);
-}
-
-function setState(newState) {
-  STATE = newState;
-  resetViewState("barter");
-  switchDeckTab("road");
+async function clearAutosaveAndReset() {
+  try {
+    await fetch('/api/autosave', { method: 'DELETE' });
+  } catch {
+    // Ignore
+  }
+  gameState = ENGINE.createInitialState(Date.now() & 0xffffff);
+  uiState.activeModal = null;
+  uiState.highlightTreat = null;
+  uiState.woundUid = null;
+  uiState.barterPlayerKeys.clear();
+  uiState.barterTraderIndices.clear();
+  uiState.cpTariffKeys.clear();
+  uiState.notice = 'Started fresh road run.';
   renderAll();
+  persistAutosave();
+}
+
+function setNotice(msg) {
+  uiState.notice = msg || '';
+}
+
+function dispatch(cmd) {
+  setNotice('');
+  let mutated = false;
+
+  switch (cmd.type) {
+    case 'openModal':
+      uiState.activeModal = cmd.modal;
+      uiState.highlightTreat = cmd.highlightTreat || null;
+      uiState.woundUid = cmd.woundUid || null;
+      break;
+
+    case 'closeModal':
+      uiState.activeModal = null;
+      uiState.highlightTreat = null;
+      uiState.woundUid = null;
+      break;
+
+    case 'notify':
+      setNotice(cmd.msg);
+      break;
+
+    case 'driveForward': {
+      const res = ENGINE.driveForward(gameState, Boolean(cmd.landmark));
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'pullOver': {
+      const res = ENGINE.pullOver(gameState, cmd.index);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        const stop = gameState.world.currentStop;
+        uiState.stopSubView = stop?.actions?.includes('barter') ? 'barter' : 'info';
+        uiState.barterPlayerKeys.clear();
+        uiState.barterTraderIndices.clear();
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'leaveStop':
+      ENGINE.leaveStop(gameState);
+      uiState.barterPlayerKeys.clear();
+      uiState.barterTraderIndices.clear();
+      mutated = true;
+      break;
+
+    case 'setStopSubView':
+      uiState.stopSubView = cmd.sub;
+      break;
+
+    case 'scavenge': {
+      const res = ENGINE.scavengeStop(gameState);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'stopService': {
+      const res = ENGINE.useStopService(gameState, cmd.service);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'restStop': {
+      const res = ENGINE.restAtStop(gameState);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'startRaid': {
+      const res = ENGINE.startRaid(gameState);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'selectDuelTarget': {
+      const res = ENGINE.selectDuelTarget(gameState, cmd.uid);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'raidTurn': {
+      const res = ENGINE.raidTurn(gameState, cmd.action, { goBagIndex: cmd.goBagIndex });
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'resolveCapture': {
+      const res = ENGINE.resolveCapture(gameState, cmd.choice);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'togglePlayerOffer':
+      if (uiState.barterPlayerKeys.has(cmd.key)) uiState.barterPlayerKeys.delete(cmd.key);
+      else uiState.barterPlayerKeys.add(cmd.key);
+      break;
+
+    case 'toggleTraderOffer':
+      if (uiState.barterTraderIndices.has(cmd.index)) uiState.barterTraderIndices.delete(cmd.index);
+      else uiState.barterTraderIndices.add(cmd.index);
+      break;
+
+    case 'executeBarter': {
+      const offers = [...uiState.barterPlayerKeys].map((k) => {
+        const [container, idx] = k.split(':');
+        return { container, index: Number(idx) };
+      });
+      const asks = [...uiState.barterTraderIndices];
+      const res = ENGINE.executeBarter(gameState, gameState.world.currentStop, offers, asks);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        uiState.barterPlayerKeys.clear();
+        uiState.barterTraderIndices.clear();
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'toggleCpTariff':
+      if (uiState.cpTariffKeys.has(cmd.key)) uiState.cpTariffKeys.delete(cmd.key);
+      else uiState.cpTariffKeys.add(cmd.key);
+      break;
+
+    case 'enterCheckpoint': {
+      const refs = [...uiState.cpTariffKeys].map((k) => {
+        const [container, idx] = k.split(':');
+        return { container, index: Number(idx) };
+      });
+      const res = ENGINE.enterCheckpoint(gameState, cmd.method, refs);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        uiState.cpTariffKeys.clear();
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'setCheckpointTab':
+      gameState.world.checkpointTab = cmd.tab;
+      mutated = true;
+      break;
+
+    case 'checkpointAction': {
+      const res = ENGINE.checkpointAction(gameState, cmd.action, cmd);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'useItem': {
+      const res = ENGINE.useItem(gameState, cmd.container, cmd.index, uiState.woundUid);
+      if (!res.ok) setNotice(res.reason);
+      else {
+        uiState.highlightTreat = null;
+        uiState.woundUid = null;
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'moveItem': {
+      const res = ENGINE.moveItem(gameState, cmd.from, cmd.index, cmd.to);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'dropItem':
+      ENGINE.removeItem(gameState, cmd.container, cmd.index);
+      mutated = true;
+      break;
+
+    case 'unequipSlot': {
+      const res = ENGINE.unequipSlot(gameState, cmd.slot);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'rigAction': {
+      if (cmd.action === 'refuel') {
+        const idxGo = gameState.cargo.goBag.indexOf('fuel_can');
+        const idxTr = gameState.cargo.trunk.indexOf('fuel_can');
+        const res = idxGo >= 0
+          ? ENGINE.useItem(gameState, 'goBag', idxGo)
+          : idxTr >= 0
+            ? ENGINE.useItem(gameState, 'trunk', idxTr)
+            : { ok: false, reason: 'No fuel can.' };
+        if (!res.ok) setNotice(res.reason);
+        else mutated = true;
+      } else if (cmd.action === 'repair') {
+        const idxGo = gameState.cargo.goBag.indexOf('scrap_parts');
+        const idxTr = gameState.cargo.trunk.indexOf('scrap_parts');
+        const res = idxGo >= 0
+          ? ENGINE.useItem(gameState, 'goBag', idxGo)
+          : idxTr >= 0
+            ? ENGINE.useItem(gameState, 'trunk', idxTr)
+            : { ok: false, reason: 'No scrap parts.' };
+        if (!res.ok) setNotice(res.reason);
+        else mutated = true;
+      } else if (cmd.action === 'pry') {
+        const res = ENGINE.pryJammedTrunk(gameState);
+        if (!res.ok) setNotice(res.reason);
+        else mutated = true;
+      }
+      break;
+    }
+
+    case 'saveNow':
+      persistAutosave();
+      setNotice('Saved to server autosave.');
+      break;
+
+    case 'importJson': {
+      const parsed = ENGINE.importSaveString(cmd.raw);
+      if (!parsed) {
+        setNotice('Invalid save JSON.');
+      } else {
+        gameState = parsed;
+        uiState.activeModal = null;
+        setNotice('Imported save state.');
+        mutated = true;
+      }
+      break;
+    }
+
+    case 'resetRun':
+      clearAutosaveAndReset();
+      return;
+  }
+
+  renderAll();
+  if (mutated) scheduleAutosave();
 }
 
 function renderAll() {
-  if (STATE.active_raid && ACTIVE_DECK_TAB !== "road") {
-    switchDeckTab("road");
-  }
-  renderTopHud(STATE);
-  renderStatusStrip(STATE);
-  renderVignette(STATE, ACTIVE_DECK_TAB);
-  renderContextPanel(STATE, {
-    onRenderAll: renderAll,
-    onOpenCargoModal: () => openCargoModal(STATE, renderAll),
-    onOpenRaidModal: () => openRaidModal(STATE, renderAll)
+  renderHud(gameState);
+  renderConsole(gameState, uiState, dispatch);
+  renderModals(gameState, uiState, dispatch);
+}
+
+function bindGlobalControls() {
+  document.getElementById('btn-top-save')?.addEventListener('click', () => dispatch({ type: 'openModal', modal: 'save' }));
+  document.getElementById('btn-top-reset')?.addEventListener('click', () => dispatch({ type: 'resetRun' }));
+
+  window.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'TEXTAREA' || tag === 'INPUT') return;
+
+    if (e.key === 'Escape' && uiState.activeModal) {
+      e.preventDefault();
+      dispatch({ type: 'closeModal' });
+      return;
+    }
+    if ((e.key === 'i' || e.key === 'I') && !gameState.gameOver && gameState.mode !== 'capture') {
+      e.preventDefault();
+      dispatch({ type: uiState.activeModal === 'gear' ? 'closeModal' : 'openModal', modal: 'gear' });
+      return;
+    }
+    if (e.code === 'Space' && !uiState.activeModal && gameState.mode === 'cruise' && !gameState.gameOver) {
+      e.preventDefault();
+      dispatch({ type: 'driveForward', landmark: false });
+    }
   });
-  renderCargoTab(STATE, renderAll);
-  renderRigAndLog(STATE);
-  renderQuickCareAndRep(STATE, renderAll);
-  renderModalsIfOpen(STATE, {
-    onRenderAll: renderAll,
-    onSetState: setState
-  });
-  scheduleAutosave();
 }
 
 async function boot() {
-  if (typeof document === "undefined") return;
-  cruiseRenderer.initParticles();
+  await loadAutosave();
+  bindTooltipPortal();
+  bindGlobalControls();
 
-  // Check --dev config & restore crash-safe server autosave before first paint
-  if (typeof fetch === "function") {
-    try {
-      const cfgRes = await fetch("/api/config");
-      if (cfgRes.ok) {
-        const cfg = await cfgRes.json();
-        const devBtn = document.getElementById("btn-dev-gallery");
-        if (devBtn && cfg.dev) devBtn.style.display = "";
-      }
-    } catch {}
-    try {
-      const saveRes = await fetch("/api/autosave");
-      if (saveRes.status === 200) {
-        const txt = await saveRes.text();
-        if (txt) STATE = ENGINE.importSaveString(txt);
-      }
-    } catch {}
+  const canvas = document.getElementById('stage-canvas');
+  if (canvas) {
+    stageRenderer = new StageRenderer(canvas);
+    let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      stageRenderer.render(gameState, dt);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
   }
-
-  document.querySelectorAll("[data-deck-tab]").forEach((btn) => {
-    btn.addEventListener("click", () => switchDeckTab(btn.dataset.deckTab));
-  });
-
-  document.getElementById("btn-toggle-theme")?.addEventListener("click", () => {
-    STATE.theme_mode = STATE.theme_mode === "light" ? "dark" : "light";
-    renderAll();
-  });
-
-  document.getElementById("btn-open-save")?.addEventListener("click", () =>
-    openSaveModal(STATE, {
-      onRenderAll: renderAll,
-      onSetState: setState,
-      onClearAutosave: clearServerAutosave
-    })
-  );
-
-  document.getElementById("btn-close-save")?.addEventListener("click", () =>
-    document.getElementById("save-modal").classList.remove("open")
-  );
 
   renderAll();
-
-  const canvas = document.getElementById("cruise-canvas");
-  const loop = (ts) => {
-    const showOverview = Boolean(
-      STATE.active_stop ||
-      STATE.active_raid ||
-      STATE.world_state.settlement ||
-      STATE.world_state.travel_state === "pulled_over" ||
-      STATE.world_state.travel_state === "camped" ||
-      ACTIVE_DECK_TAB === "cargo"
-    );
-    if (!showOverview) {
-      const z = DATA.ZONES[STATE.world_state.current_zone];
-      const lm = STATE.world_state.active_landmark_target;
-      const veh = DATA.VEHICLES[STATE.vehicle_state.chassis_id];
-      const hasOnRoadEncounter = Boolean(
-        STATE.current_area?.pois?.some((p) => p.on_road_encounter) ||
-        STATE.current_area?.exits?.some((e) => e.kind === "settlement_approach")
-      );
-      cruiseRenderer.drawCruiseFrame(canvas, ts, {
-        zoneId: z.id,
-        palette: z.palette,
-        timeMinutes: STATE.world_state.time_minutes,
-        moving: STATE.world_state.travel_state === "cruising" && !STATE.active_stop && !STATE.active_raid,
-        chassisId: STATE.vehicle_state.chassis_id,
-        integrityRatio: STATE.vehicle_state.integrity / Math.max(1, veh.max_integrity),
-        mounts: STATE.vehicle_state.mounts || [],
-        gear: STATE.player_state.equipment || {},
-        injured: STATE.player_state.channels.ch3_bodily_toll.length > 0,
-        fatigued: STATE.player_state.channels.ch1_exertion.current < 30,
-        landmarkAreasRemaining: lm && lm.zone === z.id ? lm.areas_remaining : null,
-        convoyPresent: hasOnRoadEncounter
-      });
-    }
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
 }
 
-if (typeof window !== "undefined") {
-  window.__MYLONGDRIVE__ = {
-    CONFIG,
-    DATA,
-    ENGINE,
-    getState: () => STATE,
-    setState
-  };
-}
-
-if (typeof document !== "undefined") {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot);
-  } else {
-    boot();
-  }
-}
+boot();

@@ -1,169 +1,215 @@
-import { VEHICLES } from "../data/vehicles.js";
-import { ZONES, ZONE_ORDER } from "../data/zones.js";
-import { generateArea } from "./world.js";
-
-export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-
-export const deepClone = (obj) => JSON.parse(JSON.stringify(obj));
+/**
+ * Run state creation, validation, JSON import/export, clock formatting, and terse logging.
+ */
+import { CONFIG } from '../config.js';
+import { VEHICLES } from '../data/vehicles.js';
+import { ZONES, ZONE_ORDER } from '../data/zones.js';
+import { STOPS } from '../data/stops.js';
+import { ITEMS } from '../data/items.js';
+import { pick, shuffle } from './rng.js';
 
 export function formatClock(totalMinutes) {
-  const mins = Math.max(0, Math.floor(totalMinutes));
+  const mins = Math.max(0, Math.floor(Number(totalMinutes) || 0));
   const day = Math.floor(mins / 1440) + 1;
-  const rem = mins % 1440;
-  const hh = String(Math.floor(rem / 60)).padStart(2, "0");
-  const mm = String(rem % 60).padStart(2, "0");
-  return `Day ${day} · ${hh}:${mm}`;
-}
-
-export function pushLog(state, text, tone = "normal") {
-  state.log.unshift({
-    minutes: state.world_state.time_minutes,
-    text,
-    tone
-  });
-  if (state.log.length > 60) state.log.length = 60;
-}
-
-export function createDefaultEquipment() {
+  const dayMin = mins % 1440;
+  const hour = Math.floor(dayMin / 60);
+  const minute = dayMin % 60;
+  const hh = String(hour).padStart(2, '0');
+  const mm = String(minute).padStart(2, '0');
   return {
-    slots: {
-      head: "moped_helmet",
-      upper_face: "moped_helmet",
-      lower_face: "cloth_mask",
-      over: "rain_jacket",
-      torso: "work_shirt",
-      legs: "canvas_trousers",
-      feet: "work_boots",
-      pack: "courier_satchel"
-    },
-    accessories: []
+    day,
+    hour,
+    minute,
+    hhmm: `${hh}:${mm}`,
+    label: `Day ${day} · ${hh}:${mm}`,
   };
 }
 
-export function createInitialState(opts = {}) {
-  // Always start on the Delivery Moped (Tricycle is strictly a mid-run wreck fallback!)
-  const preset = "delivery_moped";
-  const zoneId =
-    opts.zone && ZONES[opts.zone]
-      ? opts.zone
-      : ZONE_ORDER[Math.floor(Math.random() * ZONE_ORDER.length)];
-  const z = ZONES[zoneId];
-  const veh = VEHICLES[preset];
-  const equipment = createDefaultEquipment();
+export function clamp(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
 
+/**
+ * Adds a terse field log entry (<=12 words recommended) stamped with HH:MM.
+ */
+export function addLog(state, category, text) {
+  const clock = formatClock(state.clock.totalMinutes);
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  state.log.unshift({
+    id: state.nextUid++,
+    hhmm: clock.hhmm,
+    day: clock.day,
+    category: category || 'travel',
+    text: clean,
+  });
+  if (state.log.length > CONFIG.MAX_LOG_ENTRIES) {
+    state.log.length = CONFIG.MAX_LOG_ENTRIES;
+  }
+}
+
+export function buildAreaPois(state) {
+  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  const pool = shuffle(state, zone.stops);
+  const count = pool.length >= 3 ? 3 : pool.length;
+  const pois = [];
+  for (let i = 0; i < count; i++) {
+    const template = STOPS[pool[i]];
+    if (!template) continue;
+    pois.push({
+      id: template.id,
+      zone: template.zone,
+      title: template.title,
+      sceneType: template.sceneType,
+      icon: template.icon,
+      risk: template.risk,
+      tell: template.tell,
+      actions: [...template.actions],
+      traderBias: [...template.traderBias],
+      traderStock: [...template.traderStock],
+      lootPool: [...template.lootPool],
+      defenders: template.defenders.map((d) => ({ ...d })),
+      captureType: template.captureType,
+      clueChance: template.clueChance,
+      hasAllyHire: template.hasAllyHire,
+      scavenged: false,
+      raided: false,
+      rested: false,
+      allyHired: false,
+      isLandmark: false,
+    });
+  }
+  state.world.pois = pois;
+}
+
+export function createInitialState(seed = 1337) {
+  const moped = VEHICLES.delivery_moped;
   const state = {
-    version: "0.4.0",
-    theme_mode: "dark",
-    player_state: {
-      channels: {
-        ch1_exertion: {
-          current: 88,
-          current_max: 96,
-          base_max: 100,
-          curve_mode: "spring",
-          recent_heavy_spend: 0,
-          decay_accum: 0,
-          stim_buffer_minutes: 0
-        },
-        ch2_acute_stress: {
-          value: 10,
-          sources: { pain: 0, temperature: 4, bladder: 6, breath: 0, shock: 0 },
-          acute_pain: 0,
-          suppression: 0,
-          suppression_minutes: 0,
-          overflow_blocks: 0
-        },
-        ch3_bodily_toll: [],
-        ch4_mental_fortitude: {
-          current: 76,
-          max: 100,
-          consecutive_bad_rolls: 0
-        }
+    version: CONFIG.SAVE_VERSION,
+    rngState: (Number(seed) || 1337) >>> 0,
+    nextUid: 1,
+    gameOver: false,
+    gameOverReason: '',
+    mode: 'cruise', // 'cruise' | 'stop' | 'checkpoint' | 'raid' | 'capture'
+    clock: {
+      totalMinutes: CONFIG.START_MINUTES,
+    },
+    world: {
+      zoneIndex: 0,
+      zoneId: ZONE_ORDER[0],
+      area: 1,
+      areasPerZone: CONFIG.AREAS_PER_ZONE,
+      miles: 0,
+      pois: [],
+      currentStop: null,
+      landmarkClue: null, // { id, name, zone, areasRemaining }
+      checkpointCleared: false,
+      checkpointTab: 'market',
+    },
+    channels: {
+      ch1: {
+        current: 92,
+        currentMax: 100,
+        baseMax: CONFIG.CH1_BASE_MAX,
+        stimMinutes: 0,
       },
-      hygiene: 82,
-      equipped_mask: true,
-      equipment,
-      alien_allegiance: null,
-      locked_hostile_factions: [],
-      reputation: {
-        checkpoint_union: 5,
-        iron_marauders: -5,
-        frontier_folk: 5,
-        ash_cult: 0,
-        alien_enclave: 0,
-        alien_directorate: 0
+      ch2: {
+        pain: 0,
+        temperature: 4,
+        bladder: 8,
+        shock: 0,
+        total: 12,
+        criticalMinutes: 0,
       },
-      // Grounded courier starter loadout (no spare 5L jerrycan, no magic plasma-burn bandage!)
-      inventory: {
-        passenger_go_bag: ["water_bottle", "snack_bar", "adhesive_bandages", "pocket_lighter"],
-        vehicle_trunk: ["undelivered_parcel", "duct_tape", "rag"]
-      }
+      ch3: [], // [{ uid, id, name, severity, minutesRemaining, treated, ch1CapPenalty, painLeak, requiredTreatment }]
+      ch4: CONFIG.CH4_START,
+      hygiene: CONFIG.HYGIENE_START,
     },
-    vehicle_state: {
-      chassis_id: preset,
-      integrity: veh.max_integrity,
-      fuel: 48,
-      is_live_in_shelter: veh.is_live_in_shelter,
-      mounts: []
+    vehicle: {
+      id: moped.id,
+      fuel: 85,
+      hull: 95,
     },
-    world_state: {
-      time_minutes: 480, // Day 1 · 08:00 (strict integer minutes)
-      minute_accum: 0,
-      travel_state: "cruising", // cruising | pulled_over | camped | at_stop
-      camp_sheltered: false,
-      current_zone: zoneId,
-      hostility: "calm",
-      zone_area_index: 1,
-      area_counter: 1,
-      weather: z.weathers[0],
-      settlement: null,
-      active_landmark_target: null,
-      discovered_landmarks: [],
-      zone_cycle_index: ZONE_ORDER.indexOf(zoneId)
+    cargo: {
+      goBag: ['field_bandage', 'ration_pack', 'clean_water', 'hand_warmer'],
+      trunk: ['fuel_can', 'scrap_parts', 'canvas_tarp', 'antiseptic_vial'],
     },
-    faction_points: {
-      checkpoint_union: 15,
-      iron_marauders: 0,
-      ash_cult: 0,
-      alien_enclave: 0,
-      alien_directorate: 0
+    equip: {
+      outfit: 'outfit_scavenger',
+      weapon: 'fire_axe',
+      mask: null,
+      tool: null,
     },
-    current_area: null,
-    active_stop: null,
-    active_raid: null,
-    pending_capture: null,
-    log: []
+    credits: 25,
+    reputation: {
+      ice_runners: 0,
+      canopy_folk: 0,
+      frontier_folk: 0,
+      checkpoint_union: 0,
+    },
+    allies: [], // [{ name, hp, maxHp, atk }]
+    raid: null,
+    capture: null,
+    stats: {
+      stopsVisited: 0,
+      raidsWon: 0,
+      landmarksFound: 0,
+      oopsies: 0,
+    },
+    log: [],
   };
 
-  state.current_area = generateArea(state);
-  pushLog(state, `Shift cut short. Rolled out into ${z.name} on your ${veh.name}.`, "atlas");
+  buildAreaPois(state);
+  addLog(state, 'travel', 'Engines warm. Permafrost road stretches north.');
   return state;
 }
 
-export function exportSaveString(state) {
-  return JSON.stringify(state, null, 2);
+function isValidItemList(list) {
+  return Array.isArray(list) && list.every((id) => typeof id === 'string' && Boolean(ITEMS[id]));
 }
 
-export function importSaveString(jsonStr) {
-  const parsed = JSON.parse(jsonStr);
-  if (!parsed || !parsed.player_state || !parsed.vehicle_state || !parsed.world_state) {
-    throw new Error("Invalid MyLongDrive save JSON schema.");
+export function validateAndMigrateState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.version !== CONFIG.SAVE_VERSION) return null;
+  if (!raw.clock || !Number.isFinite(raw.clock.totalMinutes)) return null;
+  if (!raw.world || !ZONES[raw.world.zoneId]) return null;
+  if (!raw.vehicle || !VEHICLES[raw.vehicle.id]) return null;
+  if (!raw.channels || !raw.channels.ch1 || !raw.channels.ch2 || !Array.isArray(raw.channels.ch3)) {
+    return null;
   }
-  if (!parsed.player_state.equipment) parsed.player_state.equipment = createDefaultEquipment();
-  if (!Array.isArray(parsed.player_state.locked_hostile_factions)) {
-    parsed.player_state.locked_hostile_factions = [];
+  if (!raw.cargo || !isValidItemList(raw.cargo.goBag) || !isValidItemList(raw.cargo.trunk)) {
+    return null;
   }
-  if (typeof parsed.world_state.time_minutes !== "number") {
-    parsed.world_state.time_minutes = (parsed.world_state.time_ticks || 8) * 60;
+  if (!raw.equip || typeof raw.equip !== 'object') return null;
+
+  const clone = JSON.parse(JSON.stringify(raw));
+  clone.channels.ch1.current = clamp(clone.channels.ch1.current, 0, CONFIG.CH1_BASE_MAX);
+  clone.channels.ch1.currentMax = clamp(clone.channels.ch1.currentMax, 20, CONFIG.CH1_BASE_MAX);
+  clone.channels.ch2.total = clamp(clone.channels.ch2.total, 0, 100);
+  clone.channels.ch4 = clamp(clone.channels.ch4, 0, 100);
+  clone.channels.hygiene = clamp(clone.channels.hygiene, 0, 100);
+  if (!Array.isArray(clone.log)) clone.log = [];
+  if (!Array.isArray(clone.allies)) clone.allies = [];
+  if (!clone.reputation) {
+    clone.reputation = { ice_runners: 0, canopy_folk: 0, frontier_folk: 0, checkpoint_union: 0 };
   }
-  if (!parsed.world_state.travel_state) {
-    parsed.world_state.travel_state = parsed.active_stop ? "at_stop" : "cruising";
+  if (!Array.isArray(clone.world.pois) || clone.world.pois.length === 0) {
+    buildAreaPois(clone);
   }
-  if (!parsed.world_state.hostility) parsed.world_state.hostility = "calm";
-  if (!ZONES[parsed.world_state.current_zone]) parsed.world_state.current_zone = ZONE_ORDER[0];
-  if (!parsed.faction_points) {
-    parsed.faction_points = { checkpoint_union: 15, iron_marauders: 0, ash_cult: 0, alien_enclave: 0, alien_directorate: 0 };
+  return clone;
+}
+
+export function exportSaveString(state) {
+  return JSON.stringify(state);
+}
+
+export function importSaveString(str) {
+  try {
+    const parsed = JSON.parse(String(str || ''));
+    return validateAndMigrateState(parsed);
+  } catch {
+    return null;
   }
-  if (!parsed.theme_mode) parsed.theme_mode = "dark";
-  return parsed;
 }

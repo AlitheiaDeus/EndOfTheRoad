@@ -1,265 +1,390 @@
-export const EQUIPMENT_SLOTS = [
-  { id: "head", label: "Head" },
-  { id: "upper_face", label: "Upper Face" },
-  { id: "lower_face", label: "Lower Face" },
-  { id: "over", label: "Over" },
-  { id: "torso", label: "Torso" },
-  { id: "legs", label: "Legs" },
-  { id: "feet", label: "Feet" },
-  { id: "pack", label: "Pack" }
-];
+/**
+ * Unified item catalog: consumables, meds, vehicle supplies, weapons, outfits, masks, tools.
+ */
+export const ITEMS = Object.freeze({
+  // Food & Warmers & Drink
+  ration_pack: Object.freeze({
+    id: 'ration_pack',
+    name: 'Ration Pack',
+    category: 'consumable',
+    tags: ['food'],
+    baseValue: 10,
+    icon: 'food',
+    stackable: true,
+    desc: 'Foil-sealed hardtack and pork tin. Restores 16 CH1 and 5 CH4.',
+  }),
+  hot_stew: Object.freeze({
+    id: 'hot_stew',
+    name: 'Hot Stew Tin',
+    category: 'consumable',
+    tags: ['food', 'warmer'],
+    baseValue: 16,
+    icon: 'food',
+    stackable: true,
+    desc: 'Self-heating bean stew. Restores 20 CH1, 10 CH4, cuts cold stress.',
+  }),
+  clean_water: Object.freeze({
+    id: 'clean_water',
+    name: 'Clean Water',
+    category: 'consumable',
+    tags: ['water'],
+    baseValue: 9,
+    icon: 'water',
+    stackable: true,
+    desc: 'Boiled canteen liter. Cools heat stress and restores 10 CH1.',
+  }),
+  cheap_booze: Object.freeze({
+    id: 'cheap_booze',
+    name: 'Cheap Booze',
+    category: 'consumable',
+    tags: ['booze'],
+    baseValue: 12,
+    icon: 'booze',
+    stackable: true,
+    desc: 'Cloudy grain spirit. Boosts 12 CH4, dulls pain, costs 6 CH1.',
+  }),
+  hand_warmer: Object.freeze({
+    id: 'hand_warmer',
+    name: 'Charcoal Warmer',
+    category: 'consumable',
+    tags: ['warmer'],
+    baseValue: 11,
+    icon: 'fire',
+    stackable: true,
+    desc: 'Pocket iron box with slow coal stick. Drops cold stress 28.',
+  }),
+  soap_bar: Object.freeze({
+    id: 'soap_bar',
+    name: 'Lye Soap Bar',
+    category: 'consumable',
+    tags: ['dry_goods'],
+    baseValue: 8,
+    icon: 'hygiene',
+    stackable: true,
+    desc: 'Coarse tallow block. Scrubs off 35 filth and lifts morale.',
+  }),
+  salt_pouch: Object.freeze({
+    id: 'salt_pouch',
+    name: 'Curing Salt',
+    category: 'barter',
+    tags: ['dry_goods'],
+    baseValue: 13,
+    icon: 'crate',
+    stackable: true,
+    desc: 'Dry rock salt in waxed cloth. High value in wet fungal camps.',
+  }),
+  fire_starter: Object.freeze({
+    id: 'fire_starter',
+    name: 'Magnesium Striker',
+    category: 'consumable',
+    tags: ['fire'],
+    baseValue: 14,
+    icon: 'fire',
+    stackable: true,
+    desc: 'Sparks wet kindling fast. Cuts cold stress 20 and dries gear.',
+  }),
 
-export const ITEMS = {
-  // --- Grounded Everyday Delivery-Driver Starter Items ---
-  water_bottle: {
-    id: "water_bottle", name: "Plastic Water Bottle", category: "water", base_value: 5,
-    usable_in_combat: true, quick_draw_tag: "pouch",
-    desc: "Half-drunk convenience bottle: -10 heat stress, +3 Morale, +8 bladder."
-  },
-  snack_bar: {
-    id: "snack_bar", name: "Oat Snack Bar", category: "food", base_value: 6,
-    usable_in_combat: false,
-    desc: "Quick sugar & oats: +10 Stamina, +4 Morale."
-  },
-  adhesive_bandages: {
-    id: "adhesive_bandages", name: "Adhesive Strips", category: "medical", base_value: 6,
-    usable_in_combat: true, quick_draw_tag: "med", treatment_for: ["minor_cut"],
-    desc: "Pocket first-aid strips. Treats Road Scrapes only — useless on deep wounds or burns."
-  },
-  pocket_lighter: {
-    id: "pocket_lighter", name: "Pocket Lighter", category: "tool", base_value: 7,
-    usable_in_combat: false,
-    desc: "Needed to light camp stoves or cook warm meals at camp."
-  },
-  undelivered_parcel: {
-    id: "undelivered_parcel", name: "Undelivered Parcel", category: "salvage", base_value: 14,
-    usable_in_combat: false,
-    desc: "Sealed courier package from your last shift. Barter it unopened or rip it open."
-  },
-  duct_tape: {
-    id: "duct_tape", name: "Roll of Duct Tape", category: "mech", base_value: 8,
-    usable_in_combat: false,
-    desc: "Quick roadside patch (+10 Hull Integrity) or camp gear mend."
-  },
-  rag: {
-    id: "rag", name: "Shop Rag", category: "hygiene", base_value: 5,
-    usable_in_combat: false,
-    desc: "Wipes off rain, grime, and spores (+14 Hygiene)."
-  },
-  wild_mushroom: {
-    id: "wild_mushroom", name: "Foraged Mycelium Cap", category: "food", base_value: 4,
-    usable_in_combat: false,
-    desc: "Plentiful in the Mycelium Forest. Restores +14 Stamina — may trigger spore hallucinations."
-  },
+  // Medical & Stimulants
+  field_bandage: Object.freeze({
+    id: 'field_bandage',
+    name: 'Field Bandage',
+    category: 'med',
+    tags: ['med'],
+    treats: 'bandage',
+    baseValue: 12,
+    icon: 'med',
+    stackable: true,
+    desc: 'Sterile gauze roll. Treats deep lacerations for 3x faster healing.',
+  }),
+  antiseptic_vial: Object.freeze({
+    id: 'antiseptic_vial',
+    name: 'Antiseptic Vial',
+    category: 'med',
+    tags: ['med', 'antiseptic'],
+    treats: 'antiseptic',
+    baseValue: 16,
+    icon: 'med',
+    stackable: true,
+    desc: 'Amber iodine bottle. Treats spore cough and venom bites.',
+  }),
+  wood_splint: Object.freeze({
+    id: 'wood_splint',
+    name: 'Folded Splint',
+    category: 'med',
+    tags: ['med'],
+    treats: 'splint',
+    baseValue: 13,
+    icon: 'med',
+    stackable: true,
+    desc: 'Strapped pine brace. Stabilizes sprained ankles.',
+  }),
+  painkillers: Object.freeze({
+    id: 'painkillers',
+    name: 'Painkillers',
+    category: 'med',
+    tags: ['med'],
+    baseValue: 15,
+    icon: 'med',
+    stackable: true,
+    desc: 'Blister strip of codeine tabs. Drops CH2 pain and shock by 30.',
+  }),
+  stim_ampoule: Object.freeze({
+    id: 'stim_ampoule',
+    name: 'Stim Ampoule',
+    category: 'med',
+    tags: ['med'],
+    baseValue: 20,
+    icon: 'bolt',
+    stackable: true,
+    desc: 'Glass snap-ampoule. Buffers CH1 drain for 90 minutes without fixing fatigue.',
+  }),
 
-  // --- Serious Survival & Specialized Medical Items ---
-  bandage: {
-    id: "bandage", name: "Field Bandage", category: "medical", base_value: 14,
-    usable_in_combat: true, quick_draw_tag: "med", treatment_for: ["trauma", "minor_cut"],
-    desc: "Treats Deep Lacerations, Cracked Ribs, or Scrapes; restores +12 combat poise."
-  },
-  burn_gel: {
-    id: "burn_gel", name: "Cryo Burn Gel", category: "medical", base_value: 28,
-    usable_in_combat: true, quick_draw_tag: "med", treatment_for: ["burn"],
-    desc: "Specialized frontier hydrogel. Required to treat Plasma Burns."
-  },
-  splint: {
-    id: "splint", name: "Aluminum Splint", category: "medical", base_value: 16,
-    usable_in_combat: false, treatment_for: ["orthopedic"],
-    desc: "Sets Sprained Ankle, halving penalties and doubling recovery speed."
-  },
-  antiseptic: {
-    id: "antiseptic", name: "Phenol Antiseptic", category: "medical", base_value: 18,
-    usable_in_combat: true, quick_draw_tag: "med", treatment_for: ["infection", "toxin"],
-    desc: "Treats Spore Cough, Chill Rash, Z-Virus Scratch, Beast Venom, and Renal Spasm."
-  },
-  painkiller: {
-    id: "painkiller", name: "Willow-Sal Painkiller", category: "medical", base_value: 14,
-    usable_in_combat: true, quick_draw_tag: "med", treatment_for: ["neuro"],
-    desc: "Suppresses 25 Acute Stress for 3 hours and treats Gravity Vertigo / Hallucinations."
-  },
-  stim_ampoule: {
-    id: "stim_ampoule", name: "Camphor Stim Ampoule", category: "stim", base_value: 20,
-    usable_in_combat: true, quick_draw_tag: "med",
-    desc: "Injects +28 Stamina & buffers drain for 3 hours. Never restores decayed ceiling."
-  },
-  canteen_full: {
-    id: "canteen_full", name: "Full Canteen", category: "water", base_value: 10,
-    usable_in_combat: true, quick_draw_tag: "pouch",
-    desc: "Relieves heat stress (-18 temp), lifts +6 Morale, adds +12 bladder."
-  },
-  ration_pack: {
-    id: "ration_pack", name: "Tin Ration Pack", category: "food", base_value: 11,
-    usable_in_combat: false,
-    desc: "Solid calories: +16 Stamina and +8 Morale. Can be cooked at camp for a hot meal."
-  },
-  hot_ration: {
-    id: "hot_ration", name: "Self-Heating Stew", category: "food", base_value: 19,
-    usable_in_combat: false,
-    desc: "Hot meal: -18 cold stress, +18 Morale, +18 Stamina."
-  },
-  jerrycan: {
-    id: "jerrycan", name: "5L Fuel Jerrycan", category: "fuel", base_value: 22,
-    usable_in_combat: false,
-    desc: "Refills +32 Vehicle Fuel."
-  },
-  spare_parts: {
-    id: "spare_parts", name: "Box of Spare Parts", category: "mech", base_value: 24,
-    usable_in_combat: false,
-    desc: "Repairs +32 Vehicle Integrity (costs 8 Stamina)."
-  },
-  dry_cloth: {
-    id: "dry_cloth", name: "Waxed Dry Cloth", category: "hygiene", base_value: 13,
-    usable_in_combat: false,
-    desc: "Dries damp skin & spores: +26 Hygiene, -12 temp stress, +5 Morale."
-  },
-  hand_warmer: {
-    id: "hand_warmer", name: "Charcoal Hand Warmer", category: "heat", base_value: 14,
-    usable_in_combat: true, quick_draw_tag: "pouch",
-    desc: "Drops cold stress by -24 and lifts +6 Morale."
-  },
-  salt_pouch: {
-    id: "salt_pouch", name: "Coarse Curing Salt", category: "hygiene", base_value: 12,
-    usable_in_combat: false,
-    desc: "Pushes back fungal spores (+14 Hygiene, treats damp rash)."
-  },
-  flare: {
-    id: "flare", name: "Magnesium Flare", category: "combat", base_value: 15,
-    usable_in_combat: true, quick_draw_tag: "pouch",
-    desc: "Blinds duel opponent (+18 damage & guard) or aids clean retreat."
-  },
-  gun_oil: {
-    id: "gun_oil", name: "Refined Gun Oil", category: "mech", base_value: 16,
-    usable_in_combat: false,
-    desc: "Maintains gear or trades high in Drought communities."
-  },
-  tobacco_flask: {
-    id: "tobacco_flask", name: "Spiced Spirits & Cut", category: "morale", base_value: 17,
-    usable_in_combat: false,
-    desc: "Steadies nerves (+16 Morale, -10 Shock, -6 Hygiene)."
-  },
-  ammo_box: {
-    id: "ammo_box", name: "Mixed Brass Ammo", category: "combat", base_value: 26,
-    usable_in_combat: true, quick_draw_tag: "holster",
-    desc: "Expend in duel for a crisp +24 ranged shot."
-  },
-  scrap_metal: {
-    id: "scrap_metal", name: "Salvaged Alloy Scrap", category: "salvage", base_value: 10,
-    usable_in_combat: false,
-    desc: "Raw trade weight; patches +12 Vehicle Integrity in a pinch."
-  },
-  tarp_tent: {
-    id: "tarp_tent", name: "Oiled Canvas Tarp-Tent", category: "shelter", base_value: 32,
-    usable_in_combat: false,
-    desc: "Required to pitch a sheltered roadside camp when pulled over."
-  },
-  transit_permit: {
-    id: "transit_permit", name: "Stamped Transit Permit", category: "permit", base_value: 30,
-    usable_in_combat: false,
-    desc: "Clears full border checkpoints into walled cities."
-  },
-  xenotech_relay: {
-    id: "xenotech_relay", name: "Vitreous Relay Coil", category: "relic", base_value: 52,
-    usable_in_combat: false,
-    desc: "High-tier Frontier salvage; also acts as a crude signal translator."
-  },
-  ritual_relic: {
-    id: "ritual_relic", name: "Muro Censer Relic", category: "relic", base_value: 28,
-    usable_in_combat: false,
-    desc: "Carved brass shrine offering prized by the Muro Order in Urban Ruins."
-  },
-  scrap_electronics: {
-    id: "scrap_electronics", name: "Salvaged Circuit Board", category: "tech", base_value: 22,
-    usable_in_combat: false,
-    desc: "Repairs +16 Vehicle Integrity or trades high in the Frontier."
-  },
-  bio_sample: {
-    id: "bio_sample", name: "Sealed Bio-Sample Vial", category: "science", base_value: 24,
-    usable_in_combat: false,
-    desc: "Cryo-stoppered tissue culture sought by frontier enclaves."
-  },
-  battery_cell: {
-    id: "battery_cell", name: "High-Draw Battery Cell", category: "tech", base_value: 26,
-    usable_in_combat: true, quick_draw_tag: "pouch",
-    desc: "Discharges +20 EMP arc damage in combat or tops off +18 Fuel."
-  },
+  // Vehicle & Utility
+  fuel_can: Object.freeze({
+    id: 'fuel_can',
+    name: 'Jerrycan Fuel',
+    category: 'vehicle',
+    tags: ['fuel'],
+    baseValue: 18,
+    icon: 'fuel',
+    stackable: true,
+    desc: 'Five liters of leaded mix. Adds 45 fuel to motorized rigs.',
+  }),
+  scrap_parts: Object.freeze({
+    id: 'scrap_parts',
+    name: 'Scrap Parts',
+    category: 'vehicle',
+    tags: ['parts'],
+    baseValue: 14,
+    icon: 'wrench',
+    stackable: true,
+    desc: 'Bolts, hose clamps, and sheet steel. Repairs 28 vehicle hull.',
+  }),
+  gun_oil: Object.freeze({
+    id: 'gun_oil',
+    name: 'Gun Oil Tin',
+    category: 'barter',
+    tags: ['oil'],
+    baseValue: 15,
+    icon: 'oil',
+    stackable: true,
+    desc: 'Clean machine oil. Prized by dustbowl mechanics and gunsmiths.',
+  }),
+  flare_stick: Object.freeze({
+    id: 'flare_stick',
+    name: 'Road Flare',
+    category: 'combat',
+    tags: ['fire'],
+    baseValue: 14,
+    icon: 'fire',
+    stackable: true,
+    desc: 'Burns hot magnesium red. Deals 18 combat damage and stuns foes.',
+  }),
+  canvas_tarp: Object.freeze({
+    id: 'canvas_tarp',
+    name: 'Oilcloth Tarp',
+    category: 'tool',
+    tags: ['tool', 'dry_goods'],
+    slot: 'tool',
+    baseValue: 18,
+    icon: 'tarp',
+    stackable: false,
+    desc: 'Waxed shelter sheet. Halves hazard risk when sleeping rough.',
+  }),
+  transit_permit: Object.freeze({
+    id: 'transit_permit',
+    name: 'Transit Permit',
+    category: 'permit',
+    tags: ['permit'],
+    baseValue: 35,
+    icon: 'permit',
+    stackable: false,
+    desc: 'Stamped Union road pass. Clears one Ironwall Gate toll free.',
+  }),
 
-  // --- Universal Entity Equipment (8 Base Slots + Accessories) ---
-  moped_helmet: {
-    id: "moped_helmet", name: "Visored Moped Helmet", category: "clothing", base_value: 22,
-    usable_in_combat: false,
-    equip_slots: ["head", "upper_face"],
-    stats: { armor: 2, temp_retention: 0.08, waterproof: true },
-    desc: "Covers Head + Upper Face. +2 Armor, blocks sleet/rain glare."
-  },
-  cloth_mask: {
-    id: "cloth_mask", name: "Road Bandana", category: "clothing", base_value: 16,
-    usable_in_combat: false,
-    equip_slots: ["lower_face"],
-    stats: { concealment: true, spore_filter: 0.30, temp_retention: 0.04 },
-    desc: "Covers Lower Face. Conceals identity during raids & filters airborne spores."
-  },
-  rain_jacket: {
-    id: "rain_jacket", name: "Oiled Rain Jacket", category: "clothing", base_value: 24,
-    usable_in_combat: false,
-    equip_slots: ["over"],
-    stats: { armor: 1, temp_retention: 0.14, waterproof: true },
-    desc: "Outerwear layer. Waterproof (non-soak), +1 Armor, retains body heat."
-  },
-  shield_plate: {
-    id: "shield_plate", name: "Composite Chest Plate", category: "clothing", base_value: 30,
-    usable_in_combat: false,
-    equip_slots: ["over"],
-    stats: { armor: 4, temp_retention: 0.04, plasma_shield: true },
-    desc: "Outerwear armor (+4 Armor, cuts plasma scorch) or bolt onto hull (+42 Integrity)."
-  },
-  work_shirt: {
-    id: "work_shirt", name: "Flannel Work Shirt", category: "clothing", base_value: 10,
-    usable_in_combat: false,
-    equip_slots: ["torso"],
-    stats: { temp_retention: 0.08 },
-    desc: "Base torso layer. Modest insulation under outerwear."
-  },
-  canvas_trousers: {
-    id: "canvas_trousers", name: "Reinforced Canvas Trousers", category: "clothing", base_value: 12,
-    usable_in_combat: false,
-    equip_slots: ["legs"],
-    stats: { armor: 1, temp_retention: 0.08 },
-    desc: "Base legwear. +1 Armor and wind resistance."
-  },
-  work_boots: {
-    id: "work_boots", name: "Lugged Work Boots", category: "clothing", base_value: 14,
-    usable_in_combat: false,
-    equip_slots: ["feet"],
-    stats: { armor: 1, waterproof: true, temp_retention: 0.06 },
-    desc: "Footwear. Dry traction on sleet, rain, and rubble."
-  },
-  courier_satchel: {
-    id: "courier_satchel", name: "Courier Satchel", category: "clothing", base_value: 20,
-    usable_in_combat: false,
-    equip_slots: ["pack"],
-    stats: { inventory_bonus: 2, quick_draw_slots: 1 },
-    desc: "Pack slot. Expands carried Go-Bag by +2 slots & adds 1 quick-draw pocket."
-  },
-  machete: {
-    id: "machete", name: "Leaf-Spring Machete", category: "weapon", base_value: 28,
-    usable_in_combat: false,
-    accessory_slot: "sheath",
-    stats: { melee_bonus: 6, quick_draw_slots: 1 },
-    desc: "Auxiliary Sheath weapon. +6 melee strike power in duels."
-  },
-  thigh_pouch: {
-    id: "thigh_pouch", name: "Quick-Draw Thigh Pouch", category: "accessory", base_value: 18,
-    usable_in_combat: false,
-    accessory_slot: "pouch",
-    stats: { inventory_bonus: 1, quick_draw_slots: 2 },
-    desc: "Auxiliary Pouch. +1 Go-Bag slot & +2 quick-draw slots for meds/flares in combat."
-  },
-  registry_band: {
-    id: "registry_band", name: "Authority Registry Band", category: "accessory", base_value: 22,
-    usable_in_combat: false,
-    accessory_slot: "wrist",
-    stats: { faction_rep_bonus: 2 },
-    desc: "Wristband tag recognized at lawful city checkpoints."
-  }
-};
+  // Weapons
+  lug_wrench: Object.freeze({
+    id: 'lug_wrench',
+    name: 'Lug Wrench',
+    category: 'weapon',
+    tags: ['weapon', 'parts'],
+    slot: 'weapon',
+    damage: 14,
+    ch1Cost: 8,
+    baseValue: 16,
+    icon: 'wrench',
+    stackable: false,
+    desc: 'Heavy forged tire iron. Reliable strike, modest exertion cost.',
+  }),
+  fire_axe: Object.freeze({
+    id: 'fire_axe',
+    name: 'Fire Axe',
+    category: 'weapon',
+    tags: ['weapon'],
+    slot: 'weapon',
+    damage: 20,
+    ch1Cost: 11,
+    baseValue: 26,
+    icon: 'axe',
+    stackable: false,
+    desc: 'Red-headed ashwood axe. Hard chop with solid reach.',
+  }),
+  combat_knife: Object.freeze({
+    id: 'combat_knife',
+    name: 'Field Knife',
+    category: 'weapon',
+    tags: ['weapon'],
+    slot: 'weapon',
+    damage: 16,
+    ch1Cost: 6,
+    baseValue: 22,
+    icon: 'knife',
+    stackable: false,
+    desc: 'Full-tang steel blade. Fast swings with low fatigue draw.',
+  }),
+  sawed_shotgun: Object.freeze({
+    id: 'sawed_shotgun',
+    name: 'Coach Shotgun',
+    category: 'weapon',
+    tags: ['weapon'],
+    slot: 'weapon',
+    damage: 30,
+    ch1Cost: 7,
+    baseValue: 55,
+    icon: 'gun',
+    stackable: false,
+    desc: 'Short double-barrel scattergun. Breaks armored raiders fast.',
+  }),
+
+  // Outfits (mapped to 3x2 grid in Apocalypse Girl Outfits.jpeg)
+  outfit_courier: Object.freeze({
+    id: 'outfit_courier',
+    name: 'Courier Jacket',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'COURIER JACKET',
+    outfitSprite: Object.freeze({ col: 0, row: 0 }),
+    coldProt: 0.25,
+    heatProt: 0.25,
+    sporeProt: 0.15,
+    armor: 2,
+    baseValue: 28,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'High-vis padded shell and crash helmet. Balanced road wear.',
+  }),
+  outfit_scavenger: Object.freeze({
+    id: 'outfit_scavenger',
+    name: 'Scavenger Rig',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'SCAVENGER RIG',
+    outfitSprite: Object.freeze({ col: 1, row: 0 }),
+    coldProt: 0.15,
+    heatProt: 0.3,
+    sporeProt: 0.1,
+    armor: 2,
+    baseValue: 22,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'Olive tee and patched cargo fatigues. Light, worn, mobile.',
+  }),
+  outfit_nomad: Object.freeze({
+    id: 'outfit_nomad',
+    name: 'Nomad Duster',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'NOMAD DUSTER',
+    outfitSprite: Object.freeze({ col: 2, row: 0 }),
+    coldProt: 0.25,
+    heatProt: 0.6,
+    sporeProt: 0.25,
+    armor: 3,
+    baseValue: 40,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'Brimmed sun hat, flannel, and trail pack. Built for alkali heat.',
+  }),
+  outfit_riot: Object.freeze({
+    id: 'outfit_riot',
+    name: 'Riot Harness',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'RIOT HARNESS',
+    outfitSprite: Object.freeze({ col: 0, row: 1 }),
+    coldProt: 0.35,
+    heatProt: 0.15,
+    sporeProt: 0.2,
+    armor: 7,
+    baseValue: 58,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'Kevlar vest and polycarbonate plates. Absorbs heavy blows.',
+  }),
+  outfit_specops: Object.freeze({
+    id: 'outfit_specops',
+    name: 'Spec-Ops Kit',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'SPEC-OPS KIT',
+    outfitSprite: Object.freeze({ col: 1, row: 1 }),
+    coldProt: 0.45,
+    heatProt: 0.35,
+    sporeProt: 0.55,
+    armor: 8,
+    baseValue: 78,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'Full tactical rig and sealed visor. Top combat and spore protection.',
+  }),
+  outfit_arctic: Object.freeze({
+    id: 'outfit_arctic',
+    name: 'Arctic Parka',
+    category: 'outfit',
+    tags: ['outfit'],
+    slot: 'outfit',
+    tagLabel: 'ARCTIC PARKA',
+    outfitSprite: Object.freeze({ col: 2, row: 1 }),
+    coldProt: 0.75,
+    heatProt: 0.05,
+    sporeProt: 0.3,
+    armor: 4,
+    baseValue: 52,
+    icon: 'outfit',
+    stackable: false,
+    desc: 'Fur-lined storm parka and crampons. Shrugs off deep frost.',
+  }),
+
+  // Masks
+  bandana_mask: Object.freeze({
+    id: 'bandana_mask',
+    name: 'Stained Bandana',
+    category: 'mask',
+    tags: ['mask'],
+    slot: 'mask',
+    concealment: true,
+    sporeProt: 0.25,
+    baseValue: 10,
+    icon: 'mask',
+    stackable: false,
+    desc: 'Hides your face on raids and blocks coarse road dust.',
+  }),
+  respirator_mask: Object.freeze({
+    id: 'respirator_mask',
+    name: 'Filter Respirator',
+    category: 'mask',
+    tags: ['mask', 'med'],
+    slot: 'mask',
+    concealment: true,
+    sporeProt: 0.75,
+    baseValue: 28,
+    icon: 'mask',
+    stackable: false,
+    desc: 'Twin-cartridge mask. Conceals identity and blocks 75% fungal spores.',
+  }),
+});
