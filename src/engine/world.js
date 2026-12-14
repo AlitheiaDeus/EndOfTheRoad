@@ -259,11 +259,17 @@ export function useStopService(state, serviceType) {
     if (!stop.hasAllyHire || stop.allyHired) {
       return { ok: false, reason: 'No fighter available to hire.' };
     }
-    const fee = 18;
-    if (state.credits < fee) {
-      return { ok: false, reason: `Need ${fee} Credits to hire an outrider.` };
+    const zone = ZONES[state.world.zoneId];
+    const rep = (zone && state.reputation[zone.faction]) || 0;
+    if (rep < 10) {
+      const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+      if (!bartered) {
+        return { ok: false, reason: 'Need 1 cargo item to barter (or 10+ Faction Rep) to hire an outrider.' };
+      }
+      addLog(state, 'combat', `Bartered ${ITEMS[bartered]?.name || 'cargo'} to hire an Outrider.`);
+    } else {
+      addLog(state, 'combat', 'Hired an Outrider for upcoming raids (Faction Rep).');
     }
-    state.credits -= fee;
     stop.allyHired = true;
     state.allies.push({
       uid: state.nextUid++,
@@ -272,7 +278,6 @@ export function useStopService(state, serviceType) {
       maxHp: 40,
       atk: 11,
     });
-    addLog(state, 'combat', 'Hired an Outrider for upcoming raids.');
     return { ok: true };
   }
 
@@ -297,16 +302,6 @@ export function restAtStop(state) {
 export function enterCheckpoint(state, method, barterRefs = []) {
   if (state.mode !== 'checkpoint') return { ok: false, reason: 'Not at Checkpoint.' };
   if (state.world.checkpointCleared) return { ok: true };
-
-  if (method === 'credits') {
-    if (state.credits < CHECKPOINT.tariffCredits) {
-      return { ok: false, reason: `Need ${CHECKPOINT.tariffCredits} Credits.` };
-    }
-    state.credits -= CHECKPOINT.tariffCredits;
-    state.world.checkpointCleared = true;
-    addLog(state, 'trade', `Paid ${CHECKPOINT.tariffCredits}cr gate tariff.`);
-    return { ok: true };
-  }
 
   if (method === 'permit') {
     const idxGo = state.cargo.goBag.indexOf('transit_permit');
@@ -362,12 +357,13 @@ export function checkpointAction(state, action, payload = {}) {
     const itemId = payload.itemId;
     const item = ITEMS[itemId];
     if (!item) return { ok: false, reason: 'Unknown item.' };
-    const price = item.baseValue + 4;
-    if (state.credits < price) return { ok: false, reason: `Need ${price} Credits.` };
+    const repCost = Math.max(2, Math.round(item.baseValue / 5));
+    const rep = state.reputation.checkpoint_union || 0;
+    if (rep < repCost) return { ok: false, reason: `Need ${repCost} Union Rep.` };
     const added = addItem(state, itemId, 'auto');
     if (!added.ok) return added;
-    state.credits -= price;
-    addLog(state, 'trade', `Bought ${item.name} (${price}cr).`);
+    state.reputation.checkpoint_union = rep - repCost;
+    addLog(state, 'trade', `Requisitioned ${item.name} (-${repCost} Union Rep).`);
     return { ok: true };
   }
 
@@ -377,10 +373,10 @@ export function checkpointAction(state, action, payload = {}) {
     const itemId = list[index];
     const item = ITEMS[itemId];
     if (!item) return { ok: false, reason: 'Invalid item.' };
-    const payout = Math.max(2, Math.round(getBarterValue(state, itemId, 'player', null) * 0.9));
+    const repGain = Math.max(1, Math.round(getBarterValue(state, itemId, 'player', null) / 5));
     list.splice(index, 1);
-    state.credits += payout;
-    addLog(state, 'trade', `Sold ${item.name} (+${payout}cr).`);
+    state.reputation.checkpoint_union = (state.reputation.checkpoint_union || 0) + repGain;
+    addLog(state, 'trade', `Donated ${item.name} (+${repGain} Union Rep).`);
     return { ok: true };
   }
 
@@ -388,10 +384,13 @@ export function checkpointAction(state, action, payload = {}) {
     if (state.channels.ch3.length === 0 && state.channels.ch2.pain === 0) {
       return { ok: false, reason: 'No injuries to treat.' };
     }
-    if (state.credits < CHECKPOINT.clinicCost) {
-      return { ok: false, reason: `Clinic costs ${CHECKPOINT.clinicCost} Credits.` };
+    const rep = state.reputation.checkpoint_union || 0;
+    if (rep < 10) {
+      const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+      if (!bartered) {
+        return { ok: false, reason: 'Need 1 cargo item to barter (or 10+ Union Rep) for clinic.' };
+      }
     }
-    state.credits -= CHECKPOINT.clinicCost;
     state.channels.ch3 = [];
     relieveCh2(state, 'all', 50);
     applyTimeTick(state, CONFIG.MINS_PER_STOP_ACTION, { sheltered: true });
@@ -403,11 +402,10 @@ export function checkpointAction(state, action, payload = {}) {
     const veh = VEHICLES[state.vehicle.id];
     const missing = veh.maxHull - state.vehicle.hull;
     if (missing <= 0) return { ok: false, reason: 'Hull already at 100%.' };
-    const cost = Math.max(4, Math.ceil((missing / 10) * CHECKPOINT.repairPer10HullCost));
-    if (state.credits < cost) return { ok: false, reason: `Repair costs ${cost} Credits.` };
-    state.credits -= cost;
+    const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+    if (!bartered) return { ok: false, reason: 'Need 1 cargo item to barter for hull repair.' };
     state.vehicle.hull = veh.maxHull;
-    addLog(state, 'travel', `Garage welded hull to 100% (${cost}cr).`);
+    addLog(state, 'travel', `Garage welded hull to 100% (bartered ${ITEMS[bartered]?.name || 'cargo'}).`);
     return { ok: true };
   }
 
@@ -416,11 +414,10 @@ export function checkpointAction(state, action, payload = {}) {
     if (veh.maxFuel <= 0) return { ok: false, reason: 'Trike has no tank.' };
     const missing = veh.maxFuel - state.vehicle.fuel;
     if (missing <= 0) return { ok: false, reason: 'Tank full.' };
-    const cost = Math.max(4, Math.ceil(missing / 4));
-    if (state.credits < cost) return { ok: false, reason: `Full tank costs ${cost} Credits.` };
-    state.credits -= cost;
+    const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+    if (!bartered) return { ok: false, reason: 'Need 1 cargo item to barter for fuel.' };
     state.vehicle.fuel = veh.maxFuel;
-    addLog(state, 'travel', `Topped up tank (${cost}cr).`);
+    addLog(state, 'travel', `Topped up tank (bartered ${ITEMS[bartered]?.name || 'cargo'}).`);
     return { ok: true };
   }
 
@@ -432,23 +429,27 @@ export function checkpointAction(state, action, payload = {}) {
     }
     const tradeIn = Math.round((VEHICLES[state.vehicle.id]?.costCredits || 0) * 0.45);
     const netCost = Math.max(0, target.costCredits - tradeIn);
-    if (state.credits < netCost) return { ok: false, reason: `Need ${netCost} Credits.` };
-    state.credits -= netCost;
+    const repCost = Math.max(4, Math.round(netCost / 10));
+    const rep = state.reputation.checkpoint_union || 0;
+    if (rep < repCost) return { ok: false, reason: `Need ${repCost} Union Rep.` };
+    state.reputation.checkpoint_union = rep - repCost + 2;
     state.vehicle = {
       id: target.id,
       fuel: target.maxFuel,
       hull: target.maxHull,
     };
-    state.reputation.checkpoint_union = (state.reputation.checkpoint_union || 0) + 5;
     addLog(state, 'trade', `Upgraded rig to ${target.name}.`);
     return { ok: true };
   }
 
   if (action === 'inn') {
-    if (state.credits < CHECKPOINT.innCost) {
-      return { ok: false, reason: `Inn bunk costs ${CHECKPOINT.innCost} Credits.` };
+    const rep = state.reputation.checkpoint_union || 0;
+    if (rep < 10) {
+      const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+      if (!bartered) {
+        return { ok: false, reason: 'Need 1 cargo item to barter (or 10+ Union Rep) for bunk.' };
+      }
     }
-    state.credits -= CHECKPOINT.innCost;
     state.channels.hygiene = clamp(state.channels.hygiene + 35, 0, 100);
     sleepRest(state, 'inn');
     return { ok: true };

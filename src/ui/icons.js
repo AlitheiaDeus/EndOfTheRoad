@@ -171,7 +171,7 @@ export function getStatusInstruments(state) {
       icon: 'bolt',
       value: `${ch1Pct}`,
       tone: ch1Pct > 40 ? 'tone-ok' : ch1Pct > 20 ? 'tone-warn' : 'tone-crit',
-      title: `CH1 Exertion · ${ch1Pct}/${effMax}`,
+      title: `Stamina · ${ch1Pct}/${effMax}`,
       lines: [
         `Curve: ${ch1Curve} (${ch1Pct > 40 ? '+5.0' : '+1.5'} / 10m)`,
         `Ceiling: ${Math.round(ch1.currentMax)} / ${ch1.baseMax}`,
@@ -183,11 +183,11 @@ export function getStatusInstruments(state) {
       icon: 'fire',
       value: `${ch2Val}`,
       tone: ch2Band === 'calm' ? 'tone-ok' : ch2Band === 'mild' ? 'tone-cold' : ch2Band === 'moderate' ? 'tone-warn' : 'tone-crit',
-      title: `CH2 Acute Stress · ${ch2Val}/100 (${ch2Band.toUpperCase()})`,
+      title: `Acute Stress · ${ch2Val}/100 (${ch2Band.toUpperCase()})`,
       lines: [
         `Pain ${Math.round(ch2.pain)} · Temp ${Math.round(ch2.temperature)}`,
         `Bladder ${Math.round(ch2.bladder)} · Shock ${Math.round(ch2.shock)}`,
-        ch2Val >= 50 ? 'Spillover draining CH1 & CH4' : 'Below spillover threshold',
+        ch2Val >= 50 ? 'Spillover draining Stamina & Morale' : 'Below spillover threshold',
       ],
     },
     {
@@ -195,7 +195,7 @@ export function getStatusInstruments(state) {
       icon: 'med',
       value: `${ch3Count}`,
       tone: ch3Count === 0 ? 'tone-ok' : ch3Untreated > 0 ? 'tone-crit' : 'tone-warn',
-      title: `CH3 Bodily Toll · ${ch3Count} Active`,
+      title: `Bodily Toll · ${ch3Count} Active`,
       lines: ch3Count === 0
         ? ['No active wounds or illnesses']
         : state.channels.ch3.map((c) => `${c.name} (${c.treated ? 'Treated 3x' : `Needs ${c.requiredTreatment}`})`),
@@ -205,7 +205,7 @@ export function getStatusInstruments(state) {
       icon: 'compass',
       value: `${ch4Val}`,
       tone: ch4Val >= 55 ? 'tone-ok' : ch4Val >= 30 ? 'tone-warn' : 'tone-crit',
-      title: `CH4 Morale · ${ch4Val}/100`,
+      title: `Morale · ${ch4Val}/100`,
       lines: [
         ch4Val >= 30 ? 'Composure holds during combat alerts' : 'Shaken: combat auto-pause rattled',
         `Barter leverage: ${(0.88 + (ch4Val / 100) * 0.24).toFixed(2)}x`,
@@ -218,7 +218,7 @@ export function getStatusInstruments(state) {
       tone: hygVal >= 55 ? 'tone-ok' : hygVal >= 30 ? 'tone-warn' : 'tone-crit',
       title: `Hygiene · ${hygVal}/100`,
       lines: [
-        hygVal < 30 ? 'Filth draining CH4 morale' : 'Acceptable road cleanliness',
+        hygVal < 30 ? 'Filth draining morale' : 'Acceptable road cleanliness',
         'Soap or stop wash restores hygiene',
       ],
     },
@@ -229,7 +229,7 @@ export function getStatusInstruments(state) {
       tone: hullPct >= 60 ? 'tone-ok' : hullPct >= 30 ? 'tone-warn' : 'tone-crit',
       title: `${vehDef.name} · Hull ${state.vehicle.hull}/${vehDef.maxHull}`,
       lines: [
-        vehDef.maxFuel > 0 ? `Fuel: ${state.vehicle.fuel}/${vehDef.maxFuel}` : 'Pedal powered (uses CH1)',
+        vehDef.maxFuel > 0 ? `Fuel: ${state.vehicle.fuel}/${vehDef.maxFuel}` : 'Pedal powered (uses Stamina)',
         vehDef.shelter ? 'Enclosed Shelter: safe road sleep' : 'Exposed chassis: rough sleep risk',
       ],
     },

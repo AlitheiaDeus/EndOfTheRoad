@@ -142,7 +142,6 @@ export function createInitialState(seed = 1337) {
       mask: null,
       tool: null,
     },
-    credits: 25,
     reputation: {
       ice_runners: 0,
       canopy_folk: 0,

@@ -324,8 +324,8 @@ function dispatch(cmd) {
 }
 
 function renderAll() {
-  renderHud(gameState);
   renderConsole(gameState, uiState, dispatch);
+  renderHud(gameState);
   renderModals(gameState, uiState, dispatch);
 }
 

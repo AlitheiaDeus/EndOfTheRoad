@@ -6,6 +6,34 @@ import { formatClock } from '../engine/state.js';
 import { VEHICLES } from '../data/vehicles.js';
 import { ZONES } from '../data/zones.js';
 
+const ZONE_PROPS = {
+  permafrost: [
+    { key: 'pine_snow_a', src: './assets/props/pine_snow_a.svg', w: 64, h: 110, weight: 4 },
+    { key: 'pine_snow_b', src: './assets/props/pine_snow_b.svg', w: 56, h: 84, weight: 4 },
+    { key: 'ski_pylon', src: './assets/props/ski_pylon.svg', w: 72, h: 120, weight: 2 },
+    { key: 'frost_shack', src: './assets/props/frost_shack.svg', w: 96, h: 76, weight: 1 },
+  ],
+  fungal: [
+    { key: 'fungal_stalk_a', src: './assets/props/fungal_stalk_a.svg', w: 76, h: 112, weight: 4 },
+    { key: 'fungal_cluster', src: './assets/props/fungal_cluster.svg', w: 80, h: 78, weight: 4 },
+    { key: 'spore_pod', src: './assets/props/spore_pod.svg', w: 56, h: 64, weight: 3 },
+    { key: 'vine_ruin', src: './assets/props/vine_ruin.svg', w: 84, h: 88, weight: 1 },
+  ],
+  dustbowl: [
+    { key: 'utility_pole', src: './assets/props/utility_pole.svg', w: 56, h: 110, weight: 4 },
+    { key: 'cactus_saguaro', src: './assets/props/cactus_saguaro.svg', w: 56, h: 84, weight: 4 },
+    { key: 'ruined_shack', src: './assets/props/ruined_shack.svg', w: 100, h: 72, weight: 1 },
+    { key: 'water_tower', src: './assets/props/water_tower.svg', w: 72, h: 116, weight: 1 },
+  ],
+};
+
+function hashSlot(n) {
+  let x = (n ^ 0x9e3779b9) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
 export class StageRenderer {
   constructor(canvas) {
     this.canvas = canvas;
@@ -24,12 +52,28 @@ export class StageRenderer {
     if (this.survivorSprite) {
       this.survivorSprite.src = './assets/survivor_standing.svg';
     }
-    this.particles = Array.from({ length: 55 }, (_, i) => ({
-      x: (i * 73) % 1000,
-      y: (i * 137) % 500,
-      speed: 0.6 + (i % 5) * 0.35,
-      size: 1.5 + (i % 3),
-    }));
+    this.propSprites = {};
+    for (const pool of Object.values(ZONE_PROPS)) {
+      for (const prop of pool) {
+        if (!this.propSprites[prop.key] && typeof Image !== 'undefined') {
+          const img = new Image();
+          img.src = prop.src;
+          this.propSprites[prop.key] = img;
+        }
+      }
+    }
+    this.particles = Array.from({ length: 85 }, () => {
+      const depth = 0.25 + Math.random() * 0.75; // 0.25 = far, 1.0 = near
+      return {
+        x: Math.random() * 1000,
+        y: Math.random() * 500,
+        depth,
+        speed: (0.45 + Math.random() * 0.85) * (0.4 + depth * 0.8),
+        size: (1.0 + Math.random() * 2.0) * (0.5 + depth * 0.75),
+        phase: Math.random() * Math.PI * 2,
+        drift: (Math.random() - 0.5) * 24,
+      };
+    });
   }
 
   resizeIfNeeded() {
@@ -103,7 +147,7 @@ export class StageRenderer {
       this.drawHorizon(ctx, w, h, zoneId, state.world.landmarkClue);
       this.drawMidground(ctx, w, h, zoneId);
       this.drawRoad(ctx, w, h, zoneId);
-      this.drawVehicle(ctx, w * 0.28, h * 0.75, state.vehicle.id, sky.nightFactor, true);
+      this.drawVehicle(ctx, w * 0.48, h * 0.75, state.vehicle.id, sky.nightFactor, true);
     } else {
       const stop = state.world.currentStop;
       const sceneType = state.mode === 'checkpoint' ? 'checkpoint' : (stop?.sceneType || 'camp');
@@ -117,7 +161,7 @@ export class StageRenderer {
       }
     }
 
-    this.drawWeather(ctx, w, h, zoneId, dtSeconds);
+    this.drawWeather(ctx, w, h, zoneId, dtSeconds, isMoving);
 
     // Subtle graphic-novel ink vignette border
     ctx.strokeStyle = '#090A08';
@@ -138,22 +182,137 @@ export class StageRenderer {
 
   drawHorizon(ctx, w, h, zoneId, landmarkClue, staticScene = false) {
     const horizonY = h * 0.62;
-    const offset = staticScene ? 0 : (this.scroll * 0.08) % w;
+    const farOffset = staticScene ? 0 : this.scroll * 0.04;
+    const nearOffset = staticScene ? 0 : this.scroll * 0.10;
+    const step = 48;
 
-    ctx.fillStyle = zoneId === 'permafrost' ? '#253139' : zoneId === 'fungal' ? '#202c1f' : '#3a2d1f';
+    const getRidgeY = (worldX, layer) => {
+      const idx = Math.floor(worldX / step);
+      const t = (worldX - idx * step) / step;
+      const smoothT = t * t * (3 - 2 * t);
+      const seed = (zoneId === 'permafrost' ? 17 : zoneId === 'fungal' ? 43 : 71) + layer * 101;
+      const h0 = hashSlot(idx * 37 + seed);
+      const h1 = hashSlot((idx + 1) * 37 + seed);
+      const n = h0 + (h1 - h0) * smoothT;
+
+      if (zoneId === 'permafrost') {
+        // Jagged alpine peaks
+        const peak = Math.abs(Math.sin(worldX * 0.011 + layer)) * 22;
+        return horizonY - (layer === 0 ? 34 : 18) - n * 24 - peak * 0.5;
+      }
+      if (zoneId === 'fungal') {
+        // Rolling canopy domes
+        return horizonY - (layer === 0 ? 28 : 14) - n * 22;
+      }
+      // Dustbowl: stepped mesas & buttes
+      const plateau = h0 > 0.62 ? 26 : h0 > 0.35 ? 10 : 0;
+      return horizonY - (layer === 0 ? 22 : 10) - plateau - n * 8;
+    };
+
+    // Far ridge
+    ctx.fillStyle = zoneId === 'permafrost' ? '#1e2930' : zoneId === 'fungal' ? '#1a2419' : '#2e2419';
     ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    for (let x = -w; x <= w * 2; x += 64) {
-      const drawX = x - offset;
-      const ridge = zoneId === 'permafrost'
-        ? Math.sin(x * 0.013) * 28 + Math.cos(x * 0.027) * 14
-        : zoneId === 'fungal'
-          ? Math.sin(x * 0.02) * 18
-          : (Math.floor((x + 1200) / 128) % 2 === 0 ? -24 : -4);
-      ctx.lineTo(drawX, horizonY - 22 + ridge);
+    ctx.moveTo(0, h);
+    for (let sx = -step; sx <= w + step; sx += 16) {
+      ctx.lineTo(sx, getRidgeY(sx + farOffset, 0));
     }
     ctx.lineTo(w, h);
-    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Procedural distant silhouettes (towers, spires, giant stalks)
+    const distSlotW = 190;
+    const distOffset = staticScene ? 0 : this.scroll * 0.06;
+    const startDist = Math.floor(distOffset / distSlotW) - 1;
+    const endDist = Math.ceil((distOffset + w) / distSlotW) + 1;
+    const distColor = zoneId === 'permafrost' ? '#182127' : zoneId === 'fungal' ? '#161f15' : '#261d14';
+
+    ctx.fillStyle = distColor;
+    ctx.strokeStyle = distColor;
+    ctx.lineWidth = 1.5;
+    for (let slot = startDist; slot <= endDist; slot++) {
+      const r = hashSlot(slot * 59 + (zoneId === 'permafrost' ? 3 : zoneId === 'fungal' ? 7 : 13));
+      if (r < 0.45) continue; // ~55% have a distant silhouette
+      const sx = slot * distSlotW - distOffset + (hashSlot(slot * 23) - 0.5) * 60;
+      const sy = horizonY - 12;
+      const kind = Math.floor(hashSlot(slot * 89) * 3);
+
+      if (zoneId === 'permafrost') {
+        if (kind === 0) {
+          // Distant radio/radar mast
+          ctx.beginPath();
+          ctx.moveTo(sx - 5, sy);
+          ctx.lineTo(sx, sy - 38);
+          ctx.lineTo(sx + 5, sy);
+          ctx.fill();
+        } else if (kind === 1) {
+          // Craggy spire
+          ctx.beginPath();
+          ctx.moveTo(sx - 14, sy + 6);
+          ctx.lineTo(sx - 2, sy - 32);
+          ctx.lineTo(sx + 12, sy + 6);
+          ctx.fill();
+        } else {
+          // Distant wind turbine
+          ctx.fillRect(sx - 1, sy - 30, 2, 30);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 30);
+          ctx.lineTo(sx - 10, sy - 38);
+          ctx.moveTo(sx, sy - 30);
+          ctx.lineTo(sx + 10, sy - 24);
+          ctx.moveTo(sx, sy - 30);
+          ctx.lineTo(sx + 2, sy - 42);
+          ctx.stroke();
+        }
+      } else if (zoneId === 'fungal') {
+        if (kind === 0) {
+          // Giant distant mushroom silhouette
+          ctx.fillRect(sx - 3, sy - 28, 6, 28);
+          ctx.beginPath();
+          ctx.ellipse(sx, sy - 28, 18, 8, 0, Math.PI, 0);
+          ctx.fill();
+        } else {
+          // Ruined smokestack / monolith
+          ctx.fillRect(sx - 5, sy - 34, 10, 34);
+        }
+      } else {
+        if (kind === 0) {
+          // Distant mesa butte
+          ctx.beginPath();
+          ctx.moveTo(sx - 26, sy + 6);
+          ctx.lineTo(sx - 16, sy - 26);
+          ctx.lineTo(sx + 16, sy - 26);
+          ctx.lineTo(sx + 26, sy + 6);
+          ctx.fill();
+        } else if (kind === 1) {
+          // Distant transmission tower
+          ctx.beginPath();
+          ctx.moveTo(sx - 6, sy);
+          ctx.lineTo(sx, sy - 36);
+          ctx.lineTo(sx + 6, sy);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sx - 8, sy - 24);
+          ctx.lineTo(sx + 8, sy - 24);
+          ctx.stroke();
+        } else {
+          // Distant windmill
+          ctx.fillRect(sx - 1.5, sy - 28, 3, 28);
+          ctx.beginPath();
+          ctx.arc(sx, sy - 28, 7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Near ridge
+    ctx.fillStyle = zoneId === 'permafrost' ? '#253139' : zoneId === 'fungal' ? '#202c1f' : '#3a2d1f';
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    for (let sx = -step; sx <= w + step; sx += 16) {
+      ctx.lineTo(sx, getRidgeY(sx + nearOffset, 1));
+    }
+    ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
 
@@ -194,52 +353,39 @@ export class StageRenderer {
   }
 
   drawMidground(ctx, w, h, zoneId) {
-    const baseY = h * 0.67;
-    const spacing = 110;
-    const offset = (this.scroll * 0.35) % spacing;
+    const baseY = h * 0.67 + 2;
+    const pool = ZONE_PROPS[zoneId] || ZONE_PROPS.permafrost;
+    const totalWeight = pool.reduce((sum, p) => sum + p.weight, 0);
+    const slotWidth = 96;
+    const worldOffset = this.scroll * 0.35;
+    const startSlot = Math.floor(worldOffset / slotWidth) - 1;
+    const endSlot = Math.ceil((worldOffset + w) / slotWidth) + 1;
+    const zoneSeed = zoneId === 'permafrost' ? 11 : zoneId === 'fungal' ? 29 : 47;
 
-    ctx.strokeStyle = '#090A08';
-    ctx.lineWidth = 1.5;
+    for (let slot = startSlot; slot <= endSlot; slot++) {
+      // ~28% chance of an empty gap for natural, non-uniform spacing
+      if (hashSlot(slot * 31 + zoneSeed) < 0.28) continue;
 
-    for (let x = -spacing; x < w + spacing; x += spacing) {
-      const px = x - offset;
-      if (zoneId === 'permafrost') {
-        // Snow-laden pines + occasional ski pylon
-        ctx.fillStyle = '#1b2728';
-        ctx.beginPath();
-        ctx.moveTo(px, baseY - 56);
-        ctx.lineTo(px - 18, baseY);
-        ctx.lineTo(px + 18, baseY);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#c9d5da';
-        ctx.beginPath();
-        ctx.moveTo(px, baseY - 56);
-        ctx.lineTo(px - 8, baseY - 34);
-        ctx.lineTo(px + 8, baseY - 34);
-        ctx.closePath();
-        ctx.fill();
-      } else if (zoneId === 'fungal') {
-        // Towering fungal stalks
-        ctx.fillStyle = '#334029';
-        ctx.fillRect(px - 4, baseY - 58, 8, 58);
-        ctx.fillStyle = '#536e42';
-        ctx.beginPath();
-        ctx.ellipse(px, baseY - 58, 26, 11, 0, Math.PI, 0);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        // Dustbowl leaning utility poles
-        ctx.strokeStyle = '#2d2419';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(px, baseY);
-        ctx.lineTo(px + 5, baseY - 62);
-        ctx.moveTo(px - 8, baseY - 52);
-        ctx.lineTo(px + 16, baseY - 52);
-        ctx.stroke();
+      let roll = hashSlot(slot * 73 + zoneSeed) * totalWeight;
+      let chosen = pool[0];
+      for (const prop of pool) {
+        roll -= prop.weight;
+        if (roll <= 0) {
+          chosen = prop;
+          break;
+        }
       }
+
+      const sprite = this.propSprites[chosen.key];
+      if (!sprite || !sprite.complete || sprite.naturalWidth <= 0) continue;
+
+      const jitterX = (hashSlot(slot * 19 + 3) - 0.5) * 34;
+      const scale = 0.58 + hashSlot(slot * 53 + 11) * 0.34;
+      const dw = Math.round(chosen.w * scale);
+      const dh = Math.round(chosen.h * scale);
+      const px = slot * slotWidth - worldOffset + jitterX - dw * 0.5;
+
+      ctx.drawImage(sprite, px, baseY - dh, dw, dh);
     }
   }
 
@@ -271,7 +417,7 @@ export class StageRenderer {
   drawVehicle(ctx, x, y, vehicleId, nightFactor, moving) {
     const veh = VEHICLES[vehicleId] || VEHICLES.rusty_trike;
     const sprite = this.vehicleSprites[veh.id];
-    const bounce = moving ? Math.sin(this.time * 18) * 1.4 : 0;
+    const bounce = moving ? Math.sin(this.time * 5) * 0.45 : 0;
     const vy = y + bounce;
 
     // True-to-scale stage factor (1m = 100 SVG px * 0.44)
@@ -418,25 +564,55 @@ export class StageRenderer {
     }
   }
 
-  drawWeather(ctx, w, h, zoneId, dt) {
+  drawWeather(ctx, w, h, zoneId, dt, isMoving = false) {
+    const driveWind = isMoving ? 140 : 0;
+
     for (const p of this.particles) {
+      const parallax = 0.3 + p.depth * 0.9;
+      const alphaBase = 0.22 + p.depth * 0.48;
+
       if (zoneId === 'permafrost') {
-        p.x = (p.x - 45 * p.speed * dt + 1000) % 1000;
-        p.y = (p.y + 85 * p.speed * dt) % 500;
-        ctx.fillStyle = 'rgba(223, 216, 200, 0.55)';
+        p.x -= (40 * p.speed + driveWind * parallax + p.drift) * dt;
+        p.y += (85 * p.speed + Math.sin(this.time * 1.5 + p.phase) * 10) * dt;
+        if (p.x < 0) {
+          p.x += 1000;
+          p.y = Math.random() * 500;
+        } else if (p.x >= 1000) {
+          p.x -= 1000;
+        }
+        if (p.y >= 500) {
+          p.y -= 500;
+          p.x = Math.random() * 1000;
+        }
+        ctx.fillStyle = `rgba(223, 216, 200, ${alphaBase.toFixed(2)})`;
         ctx.fillRect((p.x / 1000) * w, (p.y / 500) * h, p.size, p.size);
       } else if (zoneId === 'fungal') {
-        p.x = (p.x + 18 * p.speed * dt) % 1000;
-        p.y = (p.y - 22 * p.speed * dt + 500) % 500;
-        ctx.fillStyle = 'rgba(110, 143, 82, 0.45)';
+        const sway = Math.sin(this.time * 1.8 + p.phase) * 18 * p.depth;
+        p.x += (16 * p.speed + sway - driveWind * 0.6 * parallax) * dt;
+        p.y -= 24 * p.speed * dt;
+        if (p.x < 0) p.x += 1000;
+        if (p.x >= 1000) p.x -= 1000;
+        if (p.y < 0) {
+          p.y += 500;
+          p.x = Math.random() * 1000;
+        }
+        ctx.fillStyle = `rgba(110, 143, 82, ${(alphaBase * 0.85).toFixed(2)})`;
         ctx.beginPath();
-        ctx.arc((p.x / 1000) * w, (p.y / 500) * h, p.size * 0.9, 0, Math.PI * 2);
+        ctx.arc((p.x / 1000) * w, (p.y / 500) * h, p.size * 0.85, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        p.x = (p.x - 140 * p.speed * dt + 1000) % 1000;
-        p.y = (p.y + 12 * p.speed * dt) % 500;
-        ctx.fillStyle = 'rgba(217, 155, 38, 0.32)';
-        ctx.fillRect((p.x / 1000) * w, (p.y / 500) * h, p.size * 3, 1.2);
+        p.x -= (150 * p.speed + driveWind * parallax) * dt;
+        p.y += (14 * p.speed + Math.sin(this.time * 2.2 + p.phase) * 8) * dt;
+        if (p.x < 0) {
+          p.x += 1000;
+          p.y = Math.random() * 500;
+        }
+        if (p.y >= 500) {
+          p.y -= 500;
+          p.x = Math.random() * 1000;
+        }
+        ctx.fillStyle = `rgba(217, 155, 38, ${(alphaBase * 0.65).toFixed(2)})`;
+        ctx.fillRect((p.x / 1000) * w, (p.y / 500) * h, p.size * (2.0 + p.depth * 1.8), 1.2);
       }
     }
   }

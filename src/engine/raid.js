@@ -125,9 +125,7 @@ function finishRaidVictory(state) {
     }
   }
 
-  // Award raid loot + credits
-  const bounty = nextInt(state, 12, 26);
-  state.credits += bounty;
+  // Award raid loot
   const looted = [];
   for (let i = 0; i < 2; i++) {
     const itemId = pick(state, raid.lootPool);
@@ -136,10 +134,10 @@ function finishRaidVictory(state) {
     }
   }
 
-  addLog(state, 'combat', `Raid won: +${bounty}cr${looted.length ? `, ${looted.join(', ')}` : ''}.`);
+  addLog(state, 'combat', `Raid won${looted.length ? `: ${looted.join(', ')}` : '.'}`);
   state.raid = null;
   state.mode = stop ? 'stop' : 'cruise';
-  return { ok: true, outcome: 'victory', bounty, looted };
+  return { ok: true, outcome: 'victory', looted };
 }
 
 function routeToCapture(state, reason) {
@@ -157,7 +155,6 @@ function routeToCapture(state, reason) {
   state.capture = {
     type: captureType,
     reason,
-    fineCredits: captureType === 'city_jail' ? 35 : 30,
     workMinutes: 180,
   };
   addLog(
@@ -219,7 +216,7 @@ export function raidTurn(state, action, payload = {}) {
     raid.bracing = true;
     const effMax = getEffectiveCh1Max(state);
     state.channels.ch1.current = clamp(state.channels.ch1.current + 8, 0, effMax);
-    raid.roundLog.unshift('Braced stance. Recovered 8 CH1.');
+    raid.roundLog.unshift('Braced stance. Recovered 8 Stamina.');
   } else if (action === 'item') {
     const idx = Number(payload.goBagIndex);
     const itemId = state.cargo.goBag[idx];
@@ -235,13 +232,13 @@ export function raidTurn(state, action, payload = {}) {
       state.channels.ch1.stimMinutes += 90;
       state.channels.ch1.current = clamp(state.channels.ch1.current + 14, 0, getEffectiveCh1Max(state));
       state.cargo.goBag.splice(idx, 1);
-      raid.roundLog.unshift('Used Stim Ampoule. CH1 buffered.');
+      raid.roundLog.unshift('Used Stim Ampoule. Stamina buffered.');
     } else if (itemId === 'painkillers') {
       state.channels.ch2.pain = Math.max(0, state.channels.ch2.pain - 30);
       state.channels.ch2.shock = Math.max(0, state.channels.ch2.shock - 25);
       recomputeCh2Total(state);
       state.cargo.goBag.splice(idx, 1);
-      raid.roundLog.unshift('Took Painkillers. CH2 stress dropped.');
+      raid.roundLog.unshift('Took Painkillers. Acute stress dropped.');
     } else if (item.treats) {
       const wound = state.channels.ch3.find((c) => !c.treated && c.requiredTreatment === item.treats);
       if (!wound) return { ok: false, reason: 'No matching untreated wound.' };
@@ -279,7 +276,7 @@ export function raidTurn(state, action, payload = {}) {
       state.channels.ch2.pain = clamp(state.channels.ch2.pain + dmg * 0.7, 0, 100);
       spendCh1(state, Math.round(dmg * 0.7));
       const ch2Total = recomputeCh2Total(state);
-      raid.roundLog.unshift(`${attacker.name} landed ${dmg} impact (CH2 ${ch2Total}).`);
+      raid.roundLog.unshift(`${attacker.name} landed ${dmg} impact (Stress ${ch2Total}).`);
 
       // Chance of CH3 laceration on unbraced heavy hit
       let newWound = null;
@@ -300,7 +297,7 @@ export function raidTurn(state, action, payload = {}) {
       // Auto-Pause when critical CH2 or new CH3 wound hits
       if (ch2Total >= CONFIG.CH2_THRESHOLDS.critical || newWound) {
         raid.autoPause = {
-          reason: newWound ? `New wound: ${newWound.name}` : `Critical CH2 Stress (${ch2Total})`,
+          reason: newWound ? `New wound: ${newWound.name}` : `Critical Stress (${ch2Total})`,
           composed: state.channels.ch4 >= CONFIG.CH4_COMPOSURE_MIN,
         };
       }
@@ -316,11 +313,11 @@ export function resolveCapture(state, choice) {
 
   if (cap.type === 'city_jail') {
     if (choice === 'pay') {
-      if (state.credits < cap.fineCredits) {
-        return { ok: false, reason: `Need ${cap.fineCredits} Credits for bail.` };
+      const removed = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+      if (!removed) {
+        return { ok: false, reason: 'No cargo to barter for bail.' };
       }
-      state.credits -= cap.fineCredits;
-      addLog(state, 'combat', `Paid ${cap.fineCredits}cr bail and walked out.`);
+      addLog(state, 'combat', `Bartered ${ITEMS[removed]?.name || 'cargo'} for bail and walked out.`);
     } else if (choice === 'work') {
       applyTimeTick(state, cap.workMinutes, { sheltered: true });
       spendCh1(state, 20);
@@ -332,17 +329,12 @@ export function resolveCapture(state, choice) {
   } else {
     // Raider camp
     if (choice === 'ransom') {
-      if (state.credits >= cap.fineCredits) {
-        state.credits -= cap.fineCredits;
-        addLog(state, 'combat', `Paid ${cap.fineCredits}cr ransom to raiders.`);
-      } else {
-        const lostTrunk = state.cargo.trunk.length;
-        state.cargo.trunk = [];
-        if (lostTrunk === 0 && state.cargo.goBag.length > 0) {
-          removeItem(state, 'goBag', state.cargo.goBag.length - 1);
-        }
-        addLog(state, 'combat', 'Raiders stripped cargo as ransom.');
+      const lostTrunk = state.cargo.trunk.length;
+      state.cargo.trunk = [];
+      if (lostTrunk === 0 && state.cargo.goBag.length > 0) {
+        removeItem(state, 'goBag', state.cargo.goBag.length - 1);
       }
+      addLog(state, 'combat', 'Raiders stripped cargo as ransom.');
     } else if (choice === 'escape') {
       const success = state.channels.ch1.current >= 20 || nextFloat(state) < 0.65;
       spendCh1(state, 16);

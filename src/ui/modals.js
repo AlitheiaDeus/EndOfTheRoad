@@ -239,19 +239,18 @@ function renderCaptureModal(state) {
       <div class="modal-box modal-narrow">
         <div class="modal-header">
           <span>${isJail ? 'Captured · City Jail' : 'Captured · Raider Camp'}</span>
-          <span>${state.credits} CR</span>
         </div>
         <div class="modal-body">
           <p class="poi-tell">${cap.reason} ${isJail ? 'Marshals locked your boots in a holding cell.' : 'Raiders threw you behind razor-wire fencing.'}</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${isJail
               ? `
-                <button type="button" class="dossier-btn btn-primary" data-cap-choice="work">WORK OFF SENTENCE (${cap.workMinutes}m · -20 CH1)</button>
-                <button type="button" class="dossier-btn btn-moss" data-cap-choice="pay" ${state.credits >= cap.fineCredits ? '' : 'disabled'}>PAY BAIL (${cap.fineCredits} CR)</button>
+                <button type="button" class="dossier-btn btn-primary" data-cap-choice="work">WORK OFF SENTENCE (${cap.workMinutes}m · -20 STAMINA)</button>
+                <button type="button" class="dossier-btn btn-moss" data-cap-choice="pay" ${(state.cargo.goBag.length + state.cargo.trunk.length) > 0 ? '' : 'disabled'}>BARTER BAIL (1 CARGO)</button>
               `
               : `
-                <button type="button" class="dossier-btn btn-primary" data-cap-choice="escape">ATTEMPT ESCAPE (60m · -16 CH1)</button>
-                <button type="button" class="dossier-btn btn-danger" data-cap-choice="ransom">PAY RANSOM (${state.credits >= cap.fineCredits ? `${cap.fineCredits} CR` : 'FORFEIT CARGO'})</button>
+                <button type="button" class="dossier-btn btn-primary" data-cap-choice="escape">ATTEMPT ESCAPE (60m · -16 STAMINA)</button>
+                <button type="button" class="dossier-btn btn-danger" data-cap-choice="ransom">PAY RANSOM (FORFEIT CARGO)</button>
               `
             }
           </div>

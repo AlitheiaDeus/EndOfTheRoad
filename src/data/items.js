@@ -11,7 +11,7 @@ export const ITEMS = Object.freeze({
     baseValue: 10,
     icon: 'food',
     stackable: true,
-    desc: 'Foil-sealed hardtack and pork tin. Restores 16 CH1 and 5 CH4.',
+    desc: 'Foil-sealed hardtack and pork tin. Restores 16 Stamina and 5 Morale.',
   }),
   hot_stew: Object.freeze({
     id: 'hot_stew',
@@ -21,7 +21,7 @@ export const ITEMS = Object.freeze({
     baseValue: 16,
     icon: 'food',
     stackable: true,
-    desc: 'Self-heating bean stew. Restores 20 CH1, 10 CH4, cuts cold stress.',
+    desc: 'Self-heating bean stew. Restores 20 Stamina, 10 Morale, cuts cold stress.',
   }),
   clean_water: Object.freeze({
     id: 'clean_water',
@@ -31,7 +31,7 @@ export const ITEMS = Object.freeze({
     baseValue: 9,
     icon: 'water',
     stackable: true,
-    desc: 'Boiled canteen liter. Cools heat stress and restores 10 CH1.',
+    desc: 'Boiled canteen liter. Cools heat stress and restores 10 Stamina.',
   }),
   cheap_booze: Object.freeze({
     id: 'cheap_booze',
@@ -41,7 +41,7 @@ export const ITEMS = Object.freeze({
     baseValue: 12,
     icon: 'booze',
     stackable: true,
-    desc: 'Cloudy grain spirit. Boosts 12 CH4, dulls pain, costs 6 CH1.',
+    desc: 'Cloudy grain spirit. Boosts 12 Morale, dulls pain, costs 6 Stamina.',
   }),
   hand_warmer: Object.freeze({
     id: 'hand_warmer',
@@ -126,7 +126,7 @@ export const ITEMS = Object.freeze({
     baseValue: 15,
     icon: 'med',
     stackable: true,
-    desc: 'Blister strip of codeine tabs. Drops CH2 pain and shock by 30.',
+    desc: 'Blister strip of codeine tabs. Drops pain and shock by 30.',
   }),
   stim_ampoule: Object.freeze({
     id: 'stim_ampoule',
@@ -136,7 +136,7 @@ export const ITEMS = Object.freeze({
     baseValue: 20,
     icon: 'bolt',
     stackable: true,
-    desc: 'Glass snap-ampoule. Buffers CH1 drain for 90 minutes without fixing fatigue.',
+    desc: 'Glass snap-ampoule. Buffers stamina drain for 90 minutes without fixing fatigue.',
   }),
 
   // Vehicle & Utility

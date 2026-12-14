@@ -26,7 +26,7 @@ function renderDossierCol(state, dispatch) {
   const portraitHtml = `<img src="./assets/survivor_head.svg" alt="${outfit.name}" onerror="this.parentElement.innerHTML = window.__DOSSIER_FALLBACK__;">`;
 
   const woundsHtml = state.channels.ch3.length === 0
-    ? '<div class="muted-note">No active CH3 injuries.</div>'
+    ? '<div class="muted-note">No active injuries.</div>'
     : state.channels.ch3.map((w) => `
         <button type="button" class="wound-tag ${w.treated ? 'is-treated' : ''}" data-action="click-wound" data-uid="${w.uid}" title="Click to treat in Gear">
           <span>${w.name}</span>
@@ -37,7 +37,7 @@ function renderDossierCol(state, dispatch) {
   el.innerHTML = `
     <div class="col-header">
       <span>Survivor Dossier</span>
-      <span>${state.credits} CR</span>
+      <span>REP ${(state.reputation[ZONES[state.world.zoneId]?.faction] || 0)}</span>
     </div>
     <div class="dossier-layout">
       <div class="dossier-top">
@@ -55,6 +55,8 @@ function renderDossierCol(state, dispatch) {
           </div>
         </div>
       </div>
+
+      <div id="status-strip" aria-label="Survivor Telemetry"></div>
 
       <div class="wound-list">${woundsHtml}</div>
 
@@ -116,7 +118,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
   `).join('');
 
   const driveCost = veh.id === 'rusty_trike'
-    ? `${CONFIG.MINS_PER_TRAVEL}m · -${veh.pedalCh1PerArea} CH1 · -${Math.round(veh.hullWearPerArea * zone.hullWearMult)} HULL`
+    ? `${CONFIG.MINS_PER_TRAVEL}m · -${veh.pedalCh1PerArea} STAMINA · -${Math.round(veh.hullWearPerArea * zone.hullWearMult)} HULL`
     : `${CONFIG.MINS_PER_TRAVEL}m · -${veh.fuelPerArea} FUEL · -${Math.round(veh.hullWearPerArea * zone.hullWearMult)} HULL`;
 
   const canDrive = veh.id === 'rusty_trike' || (state.vehicle.fuel >= veh.fuelPerArea && state.vehicle.hull > 0);
@@ -167,7 +169,7 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <button type="button" class="dossier-btn btn-sm" data-svc="wash">LATRINE &amp; WASH (20m · -BLADDER / +HYGIENE)</button>
           <button type="button" class="dossier-btn btn-sm" data-svc="warmth">STOVE / SHADE (20m · -TEMP STRESS)</button>
-          ${stop.hasAllyHire ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-svc="hire_ally" ${stop.allyHired ? 'disabled' : ''}>${stop.allyHired ? 'OUTRIDER HIRED' : 'HIRE OUTRIDER (18 CR)'}</button>` : ''}
+          ${stop.hasAllyHire ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-svc="hire_ally" ${stop.allyHired ? 'disabled' : ''}>${stop.allyHired ? 'OUTRIDER HIRED' : 'HIRE OUTRIDER (BARTER / 10 REP)'}</button>` : ''}
         </div>
       </div>
     `;
@@ -323,7 +325,7 @@ function renderRaidDeck(el, state, banner, dispatch) {
     ? `
       <button type="button" class="dossier-btn btn-sm btn-primary" data-raid-act="strike">STRIKE</button>
       <button type="button" class="dossier-btn btn-sm btn-primary" data-raid-act="heavy">HEAVY SWING</button>
-      <button type="button" class="dossier-btn btn-sm" data-raid-act="brace">BRACE (+CH1)</button>
+      <button type="button" class="dossier-btn btn-sm" data-raid-act="brace">BRACE (+STAMINA)</button>
       ${goBagUseItems.map((g) => `<button type="button" class="dossier-btn btn-sm btn-moss" data-raid-item="${g.index}">${g.item.name.toUpperCase()}</button>`).join('')}
       <button type="button" class="dossier-btn btn-sm" data-raid-act="flee">FLEE</button>
       <button type="button" class="dossier-btn btn-sm btn-danger" data-raid-act="surrender">SURRENDER</button>
@@ -376,13 +378,12 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
     }
 
     el.innerHTML = `
-      <div class="col-header"><span>Ironwall Gate · Entry Check</span><span>${state.credits} CR</span></div>
+      <div class="col-header"><span>Ironwall Gate · Entry Check</span><span>REP ${unionRep}</span></div>
       <div class="deck-wrap">
         <div class="deck-scroll">
           ${banner}
           <p class="poi-tell">Gate Union guards inspect your papers. Clear one entry requirement to enter the settlement.</p>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button type="button" class="dossier-btn btn-sm btn-primary" data-cp-enter="credits">PAY TARIFF (${CHECKPOINT.tariffCredits} CR)</button>
             <button type="button" class="dossier-btn btn-sm btn-moss" data-cp-enter="permit" ${hasPermit ? '' : 'disabled'}>USE TRANSIT PERMIT</button>
             <button type="button" class="dossier-btn btn-sm" data-cp-enter="rep" ${unionRep >= CHECKPOINT.repPassThreshold ? '' : 'disabled'}>UNION REP (${unionRep}/${CHECKPOINT.repPassThreshold})</button>
           </div>
@@ -418,18 +419,18 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
     tabHtml = `
       <div class="barter-grid">
         <div class="barter-col">
-          <div class="equip-slot-label">Settlement Market (Buy)</div>
+          <div class="equip-slot-label">Settlement Requisition (Union Rep)</div>
           ${CHECKPOINT.marketStock.map((id) => {
             const it = ITEMS[id];
-            const cost = it.baseValue + 4;
-            return `<div class="barter-row" data-cp-buy="${id}"><span>${it.name}</span><span>${cost} CR</span></div>`;
+            const repCost = Math.max(2, Math.round(it.baseValue / 5));
+            return `<div class="barter-row" data-cp-buy="${id}"><span>${it.name}</span><span>${repCost} REP</span></div>`;
           }).join('')}
         </div>
         <div class="barter-col">
-          <div class="equip-slot-label">Sell Gear (Credits)</div>
+          <div class="equip-slot-label">Donate Gear (+Union Rep)</div>
           ${playerItems.map((p) => {
-            const val = Math.max(2, Math.round(getBarterValue(state, p.id, 'player', null) * 0.9));
-            return `<div class="barter-row" data-cp-sell="${p.container}:${p.index}"><span>${ITEMS[p.id].name}</span><span>+${val} CR</span></div>`;
+            const val = Math.max(1, Math.round(getBarterValue(state, p.id, 'player', null) / 5));
+            return `<div class="barter-row" data-cp-sell="${p.container}:${p.index}"><span>${ITEMS[p.id].name}</span><span>+${val} REP</span></div>`;
           }).join('')}
         </div>
       </div>
@@ -437,8 +438,8 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
   } else if (tab === 'clinic') {
     tabHtml = `
       <div class="subview-box">
-        <div class="muted-note">Union Field Clinic clears all CH3 injuries and eases pain (${CHECKPOINT.clinicCost} CR).</div>
-        <button type="button" class="dossier-btn btn-moss" data-cp-act="clinic">FULL CLINIC TREATMENT (${CHECKPOINT.clinicCost} CR)</button>
+        <div class="muted-note">Union Field Clinic clears all injuries and eases pain (1 cargo barter, or free at 10+ Union Rep).</div>
+        <button type="button" class="dossier-btn btn-moss" data-cp-act="clinic">FULL CLINIC TREATMENT</button>
       </div>
     `;
   } else if (tab === 'garage') {
@@ -450,13 +451,14 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
           <button type="button" class="dossier-btn btn-sm" data-cp-act="repair">REPAIR HULL TO 100%</button>
           <button type="button" class="dossier-btn btn-sm" data-cp-act="refuel">FILL FUEL TANK</button>
         </div>
-        <div class="equip-slot-label">Chassis Upgrades (Trade-in applied: -${tradeIn} CR)</div>
+        <div class="equip-slot-label">Chassis Upgrades (Union Rep · Trade-in applied)</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${VEHICLE_ORDER.filter((vid) => vid !== 'rusty_trike').map((vid) => {
             const v = VEHICLES[vid];
             const net = Math.max(0, v.costCredits - tradeIn);
+            const repCost = Math.max(4, Math.round(net / 10));
             const isCurrent = state.vehicle.id === vid;
-            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${net} CR · ${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
+            return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${repCost} REP · ${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
           }).join('')}
         </div>
       </div>
@@ -464,14 +466,14 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
   } else if (tab === 'inn') {
     tabHtml = `
       <div class="subview-box">
-        <div class="muted-note">Locked dry bunk with hot wash. Restores CH1 ceiling, morale, and hygiene (${CHECKPOINT.innCost} CR).</div>
-        <button type="button" class="dossier-btn btn-primary" data-cp-act="inn">RENT BUNK &amp; SLEEP (${CHECKPOINT.innCost} CR)</button>
+        <div class="muted-note">Locked dry bunk with hot wash. Restores stamina ceiling, morale, and hygiene (1 cargo barter, or free at 10+ Union Rep).</div>
+        <button type="button" class="dossier-btn btn-primary" data-cp-act="inn">RENT BUNK &amp; SLEEP</button>
       </div>
     `;
   }
 
   el.innerHTML = `
-    <div class="col-header"><span>Ironwall Gate · Settlement</span><span>${state.credits} CR</span></div>
+    <div class="col-header"><span>Ironwall Gate · Settlement</span><span>REP ${unionRep}</span></div>
     <div class="deck-wrap">
       <div class="deck-scroll">
         ${banner}
