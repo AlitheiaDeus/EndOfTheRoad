@@ -11,7 +11,7 @@ import { OFFROAD_VEHICLES, ROUTES } from '../data/routes.js';
 import { STOPS } from '../data/stops.js';
 import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, LANDMARKS, ZONES, ZONE_ORDER } from '../data/zones.js';
-import { addItem, destroyVehicle, getBarterValue, openLootBox, resolveGrid } from './cargo.js';
+import { addItem, closeLootBox, destroyVehicle, getBarterValue, openLootBox, resolveGrid } from './cargo.js';
 import { addCondition, applyTimeTick, relieveCh2, sleepRest, spendCh1 } from './channels.js';
 import { nextFloat, nextInt, pick, shuffle } from './rng.js';
 import { addLog, buildAreaPois, clamp, formatClock } from './state.js';
@@ -182,6 +182,8 @@ export function driveForward(state, routeOrLandmark = 'main_highway') {
 
   state.world.area += 1;
   state.world.miles += CONFIG.MILES_PER_AREA;
+  state.world.areaSalvageLoot = [];
+  state.lootBox = null;
 
   // Landmark clue tracking
   let spawnedLandmark = false;
@@ -476,6 +478,7 @@ export function pullOver(state, poiIndex) {
 
 export function leaveStop(state) {
   if (state.mode !== 'stop') return { ok: false };
+  if (state.lootBox) closeLootBox(state);
   state.world.currentStop = null;
   state.shelter = null;
   state.mode = 'cruise';
@@ -600,6 +603,12 @@ export function shelterAction(state, action, payload = {}) {
 export function scavengeStop(state) {
   const stop = state.world.currentStop;
   if (state.mode !== 'stop' || !stop) return { ok: false, reason: 'Not at a stop.' };
+  if (stop.leftoverLoot && stop.leftoverLoot.length > 0) {
+    const items = [...stop.leftoverLoot];
+    stop.leftoverLoot = [];
+    openLootBox(state, `${stop.title} Cache`, items);
+    return { ok: true, reopened: true };
+  }
   if (stop.scavenged) return { ok: false, reason: 'Already picked clean.' };
 
   spendCh1(state, 10);
@@ -683,6 +692,12 @@ export function useStopService(state, serviceType) {
 
 export function scavengeArea(state) {
   if (state.mode !== 'cruise') return { ok: false, reason: 'Can only scavenge on the road.' };
+  if (state.world.areaSalvageLoot && state.world.areaSalvageLoot.length > 0) {
+    const items = [...state.world.areaSalvageLoot];
+    state.world.areaSalvageLoot = [];
+    openLootBox(state, 'Roadside Salvage Box', items);
+    return { ok: true, reopened: true };
+  }
   spendCh1(state, 12);
   applyTimeTick(state, 35, { exposed: true });
   const surgeRes = advanceSurgeClock(state, 35);

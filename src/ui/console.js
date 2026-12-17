@@ -234,16 +234,17 @@ function renderCruiseDeck(el, state, banner, dispatch) {
     </div>
   `;
 
+  const areaLeft = state.world.areaSalvageLoot?.length || 0;
   const scavengeCardHtml = `
     <div class="poi-card">
       <div>
         <div class="poi-head">
           <span class="poi-title">${iconSvg('wrench')}SCAVENGE SHOULDER</span>
-          <span class="risk-tag">35M</span>
+          <span class="risk-tag">${areaLeft > 0 ? `${areaLeft} LEFT` : '35M'}</span>
         </div>
         <p class="poi-tell">Comb roadside wrecks and ditches for supplies or salvage.</p>
       </div>
-      <button type="button" class="dossier-btn btn-sm" data-road-act="scavenge">SCAVENGE (35m)</button>
+      <button type="button" class="dossier-btn btn-sm" data-road-act="scavenge">${areaLeft > 0 ? `OPEN SALVAGE (${areaLeft} LEFT)` : 'SCAVENGE (35m)'}</button>
     </div>
   `;
 
@@ -337,7 +338,11 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
         <div class="stop-action-bar">
           ${stop.isDedicatedShelter ? `<button type="button" class="dossier-btn btn-sm ${sub === 'shelter' ? 'btn-primary' : ''}" data-sub="shelter">SHELTER &amp; TRAVELLERS</button>` : ''}
           ${actions.includes('barter') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'barter' ? 'btn-primary' : ''}" data-sub="barter">BARTER</button>` : ''}
-          ${actions.includes('scavenge') ? `<button type="button" class="dossier-btn btn-sm" data-stop-act="scavenge" ${stop.scavenged ? 'disabled' : ''}>${stop.scavenged ? 'SCAVENGED' : 'SCAVENGE (20m)'}</button>` : ''}
+          ${actions.includes('scavenge') ? (() => {
+            const left = stop.leftoverLoot?.length || 0;
+            if (left > 0) return `<button type="button" class="dossier-btn btn-sm btn-primary" data-stop-act="scavenge">OPEN CACHE (${left} LEFT)</button>`;
+            return `<button type="button" class="dossier-btn btn-sm" data-stop-act="scavenge" ${stop.scavenged ? 'disabled' : ''}>${stop.scavenged ? 'SCAVENGED' : 'SCAVENGE (20m)'}</button>`;
+          })() : ''}
           ${actions.includes('services') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'services' ? 'btn-primary' : ''}" data-sub="services">SERVICES</button>` : ''}
           ${actions.includes('raid') && stop.defenders?.length ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-stop-act="raid" ${stop.raided ? 'disabled' : ''}>${stop.raided ? 'CLEARED' : 'RAID'}</button>` : ''}
         </div>

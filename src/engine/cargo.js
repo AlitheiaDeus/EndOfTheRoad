@@ -450,6 +450,14 @@ export function openLootBox(state, title, itemIds) {
 }
 
 export function closeLootBox(state) {
+  if (state.lootBox && Array.isArray(state.lootBox.items) && state.lootBox.items.length > 0) {
+    const remainingIds = state.lootBox.items.map((i) => i.id);
+    if (state.mode === 'stop' && state.world?.currentStop) {
+      state.world.currentStop.leftoverLoot = remainingIds;
+    } else if (state.mode === 'cruise' && state.world) {
+      state.world.areaSalvageLoot = remainingIds;
+    }
+  }
   state.lootBox = null;
   return { ok: true };
 }
