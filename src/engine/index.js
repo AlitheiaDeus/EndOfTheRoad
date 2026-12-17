@@ -67,6 +67,8 @@ export const ENGINE = Object.freeze({
   pullOver: world.pullOver,
   leaveStop: world.leaveStop,
   shelterAction: world.shelterAction,
+  getRigTradeInValue: world.getRigTradeInValue,
+  getRigBarterPrice: world.getRigBarterPrice,
   scavengeStop: world.scavengeStop,
   useStopService: world.useStopService,
   restAtStop: world.restAtStop,

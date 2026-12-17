@@ -368,8 +368,52 @@ export function closeEncounter(state) {
   return { ok: true };
 }
 
-const TRAVELLER_NAMES = ['Maren', 'Kovacs', 'Sera', 'Vance', 'Nadia', 'Bram', 'Tessa', 'Orlov'];
+const TRAVELLER_NAMES = ['Greg', 'Marta', 'Kenji', 'Dario', 'Sonia', 'Pete', 'Lin', 'Hector'];
 const TRAVELLER_ROLES = ['Scrap Runner', 'Convoy Medic', 'Parts Peddler', 'Signal Tech', 'Rig Broker'];
+
+export function getRigTradeInValue(state) {
+  if (!state.vehicle || state.vehicle.id === 'on_foot') return 0;
+  const veh = VEHICLES[state.vehicle.id];
+  if (!veh) return 0;
+  const mult = state.vehicle.broken ? 0.15 : 0.25;
+  return Math.max(15, Math.round((veh.costCredits || 100) * mult));
+}
+
+export function getRigBarterPrice(veh) {
+  if (!veh) return 40;
+  return Math.max(25, Math.round((veh.costCredits || 110) * 0.35));
+}
+
+function consumeOfferRefs(state, offerRefs, requiredValue, stop) {
+  const refs = Array.isArray(offerRefs) ? offerRefs : [];
+  let total = 0;
+  const valid = [];
+  const seen = new Set();
+  for (const r of refs) {
+    const key = `${r.container}:${r.index}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const grid = resolveGrid(state, r.container)?.grid;
+    const entry = grid?.items?.[r.index];
+    if (!entry) return { ok: false, reason: 'Invalid cargo selection.' };
+    total += getBarterValue(state, entry.id, 'player', stop);
+    valid.push({ container: r.container, index: r.index, name: ITEMS[entry.id]?.name || entry.id });
+  }
+  if (total < requiredValue) {
+    return { ok: false, reason: `Offered value ${total} is below required ${requiredValue}. Select more cargo.` };
+  }
+  const byContainer = { goBag: [], trunk: [], pockets: [] };
+  for (const v of valid) {
+    if (byContainer[v.container]) byContainer[v.container].push(v.index);
+  }
+  for (const [c, indices] of Object.entries(byContainer)) {
+    const grid = resolveGrid(state, c)?.grid;
+    if (!grid) continue;
+    indices.sort((a, b) => b - a);
+    for (const idx of indices) grid.items.splice(idx, 1);
+  }
+  return { ok: true, total, names: valid.map((v) => v.name) };
+}
 
 export function generateShelterTravellers(state) {
   const count = nextInt(state, 1, 2);
@@ -378,7 +422,8 @@ export function generateShelterTravellers(state) {
   for (let i = 0; i < count; i++) {
     const stock = [pick(state, pool), pick(state, pool), pick(state, pool)];
     const offersRig = nextFloat(state) < 0.55;
-    const offerVehicleId = offersRig ? pick(state, VEHICLE_ORDER.slice(0, 6)) : null;
+    const rigPool = VEHICLE_ORDER.slice(0, 6).filter((id) => id !== state.vehicle.id);
+    const offerVehicleId = offersRig && rigPool.length > 0 ? pick(state, rigPool) : null;
     travellers.push({
       id: `trv_${state.nextUid++}`,
       name: pick(state, TRAVELLER_NAMES),
@@ -447,14 +492,12 @@ export function shelterAction(state, action, payload = {}) {
     if (state.shelter.stayPaid && (!stop.hasGarage || state.shelter.garagePaid)) {
       return { ok: false, reason: 'Stay and bay already covered.' };
     }
-    const payGrid = state.cargo.goBag.items.length > 0 ? state.cargo.goBag : state.cargo.trunk;
-    const paidItem = payGrid.items.shift();
-    if (!paidItem) {
-      return { ok: false, reason: 'No cargo to pay with. Join Nightly Raid Defense to earn your keep!' };
-    }
+    const cost = stop.hasGarage ? 20 : 12;
+    const res = consumeOfferRefs(state, payload.offerRefs, cost, stop);
+    if (!res.ok) return res;
     state.shelter.stayPaid = true;
     if (stop.hasGarage) state.shelter.garagePaid = true;
-    addLog(state, 'trade', `Paid ${ITEMS[paidItem.id]?.name || 'cargo'} for bunk${stop.hasGarage ? ' & garage bay' : ''}.`);
+    addLog(state, 'trade', `Paid ${res.names.join(', ')} (${res.total} val) for bunk${stop.hasGarage ? ' & garage bay' : ''}.`);
     return { ok: true };
   }
 
@@ -505,13 +548,13 @@ export function shelterAction(state, action, payload = {}) {
     const trv = state.shelter.travellers.find((t) => t.id === payload.travellerId);
     const itemId = trv?.stock?.[payload.stockIndex];
     if (!trv || !itemId || !ITEMS[itemId]) return { ok: false, reason: 'Item no longer available.' };
-    const payGrid = state.cargo.goBag.items.length > 0 ? state.cargo.goBag : state.cargo.trunk;
-    if (payGrid.items.length === 0) return { ok: false, reason: 'Need 1 cargo item to trade.' };
-    const paid = payGrid.items.shift();
+    const price = getBarterValue(state, itemId, 'trader', stop);
+    const res = consumeOfferRefs(state, payload.offerRefs, price, stop);
+    if (!res.ok) return res;
     trv.stock.splice(payload.stockIndex, 1);
     const added = addItem(state, itemId, 'auto');
     if (!added.ok) openLootBox(state, `${trv.name}'s Trade`, [itemId]);
-    addLog(state, 'trade', `Traded ${ITEMS[paid.id]?.name || 'cargo'} to ${trv.name} for ${ITEMS[itemId].name}.`);
+    addLog(state, 'trade', `Traded ${res.names.join(', ')} to ${trv.name} for ${ITEMS[itemId].name}.`);
     return { ok: true };
   }
 
@@ -519,19 +562,35 @@ export function shelterAction(state, action, payload = {}) {
     const trv = state.shelter.travellers.find((t) => t.id === payload.travellerId);
     const veh = trv?.offerVehicleId ? VEHICLES[trv.offerVehicleId] : null;
     if (!trv || !veh) return { ok: false, reason: 'No rig offered.' };
-    const payGrid = state.cargo.goBag.items.length >= 2
-      ? state.cargo.goBag
-      : state.cargo.trunk.items.length >= 2
-        ? state.cargo.trunk
-        : null;
-    if (!payGrid) return { ok: false, reason: 'Need 2 cargo items in one pack/trunk to trade for a rig.' };
-    payGrid.items.splice(0, 2);
+    if (veh.id === state.vehicle.id) return { ok: false, reason: `You are already driving a ${veh.name}.` };
+    const tradeIn = getRigTradeInValue(state);
+    const netCost = Math.max(0, getRigBarterPrice(veh) - tradeIn);
+    const res = consumeOfferRefs(state, payload.offerRefs, netCost, stop);
+    if (!res.ok) return res;
     state.vehicle = { id: veh.id, fuel: Math.round(veh.maxFuel * 0.65), broken: false };
     const oldTrunk = [...state.cargo.trunk.items];
     state.cargo.trunk = { cols: veh.trunkCols, rows: veh.trunkRows, items: [] };
-    for (const entry of oldTrunk) addItem(state, entry.id, 'trunk');
+    const overflow = [];
+    for (const entry of oldTrunk) {
+      if (!addItem(state, entry.id, 'trunk').ok) overflow.push(entry.id);
+    }
+    if (overflow.length > 0) openLootBox(state, 'Trunk Overflow', overflow);
     trv.offerVehicleId = null;
-    addLog(state, 'trade', `Acquired ${veh.name} from ${trv.name}!`);
+    addLog(state, 'trade', `Traded in old rig (${tradeIn} val) + ${netCost > 0 ? res.names.join(', ') : '0 cargo'} for ${veh.name}!`);
+    return { ok: true };
+  }
+
+  if (action === 'strip_rig') {
+    if (state.vehicle.id === 'on_foot') return { ok: false, reason: 'Already on foot.' };
+    const curVeh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+    const salvaged = ['scrap_parts'];
+    if ((curVeh.costCredits || 0) >= 300) salvaged.push('scrap_parts');
+    if (state.vehicle.fuel >= 30) salvaged.push('fuel_can');
+    const oldTrunk = state.cargo.trunk.items.map((i) => i.id);
+    state.vehicle = { id: 'on_foot', fuel: 0, broken: false };
+    state.cargo.trunk = { cols: 0, rows: 0, items: [] };
+    openLootBox(state, `Stripped ${curVeh.name}`, [...salvaged, ...oldTrunk]);
+    addLog(state, 'travel', `Stripped ${curVeh.name} for parts (${salvaged.map((id) => ITEMS[id]?.name).join(', ')}).`);
     return { ok: true };
   }
 

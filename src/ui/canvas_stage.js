@@ -41,6 +41,7 @@ export class StageRenderer {
     this.scroll = 0;
     this.time = 0;
     this.vehicleSprites = {};
+    this.parkedVehicleSprites = {};
     for (const veh of Object.values(VEHICLES)) {
       const asset = veh.pngAsset || veh.svgAsset;
       if (asset && typeof Image !== 'undefined') {
@@ -48,10 +49,19 @@ export class StageRenderer {
         img.src = asset;
         this.vehicleSprites[veh.id] = img;
       }
+      if (veh.parkedPngAsset && typeof Image !== 'undefined') {
+        const pImg = new Image();
+        pImg.src = veh.parkedPngAsset;
+        this.parkedVehicleSprites[veh.id] = pImg;
+      }
     }
     this.survivorSprite = typeof Image !== 'undefined' ? new Image() : null;
     if (this.survivorSprite) {
-      this.survivorSprite.src = './assets/survivor_standing.svg';
+      this.survivorSprite.src = './assets/png/characters/survivor_idle.png';
+    }
+    this.survivorWalkSheet = typeof Image !== 'undefined' ? new Image() : null;
+    if (this.survivorWalkSheet) {
+      this.survivorWalkSheet.src = './assets/png/characters/survivor_walk_sheet.png';
     }
     this.propSprites = {};
     for (const pool of Object.values(ZONE_PROPS)) {
@@ -159,11 +169,13 @@ export class StageRenderer {
       const sceneType = state.mode === 'checkpoint' ? 'checkpoint' : (stop?.sceneType || 'camp');
       this.drawHorizon(ctx, w, h, zoneId, null, true);
       this.drawStopBackdrop(ctx, w, h, sceneType, zoneId, sky.nightFactor);
-      this.drawVehicle(ctx, w * 0.17, h * 0.79, state.vehicle.id, sky.nightFactor, false);
+      if (state.vehicle.id !== 'on_foot') {
+        this.drawVehicle(ctx, w * 0.17, h * 0.79, state.vehicle.id, sky.nightFactor, false);
+      }
       if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
-        const sw = Math.round(86 * 0.44);
         const sh = Math.round(190 * 0.44);
-        ctx.drawImage(this.survivorSprite, w * 0.30, h * 0.79 - sh + 4, sw, sh);
+        const sw = Math.round(sh * (this.survivorSprite.naturalWidth / this.survivorSprite.naturalHeight));
+        ctx.drawImage(this.survivorSprite, w * 0.31, h * 0.79 - sh + 4, sw, sh);
       }
     }
 
@@ -422,16 +434,26 @@ export class StageRenderer {
 
   drawVehicle(ctx, x, y, vehicleId, nightFactor, moving) {
     if (vehicleId === 'on_foot') {
-      const bob = moving ? Math.abs(Math.sin(this.time * 7)) * 2.5 : 0;
-      if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
-        const sw = Math.round(86 * 0.44);
-        const sh = Math.round(190 * 0.44);
-        ctx.drawImage(this.survivorSprite, x - sw * 0.5, y - sh + 4 - bob, sw, sh);
+      const sh = Math.round(190 * 0.44);
+      if (moving && this.survivorWalkSheet && this.survivorWalkSheet.complete && this.survivorWalkSheet.naturalWidth > 0) {
+        const frames = 16;
+        const frameIdx = Math.floor(this.time * 14) % frames;
+        const fw = this.survivorWalkSheet.naturalWidth / frames;
+        const fh = this.survivorWalkSheet.naturalHeight;
+        const sw = Math.round(sh * (fw / fh));
+        ctx.drawImage(
+          this.survivorWalkSheet,
+          frameIdx * fw, 0, fw, fh,
+          x - sw * 0.5, y - sh + 4, sw, sh
+        );
+      } else if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
+        const sw = Math.round(sh * (this.survivorSprite.naturalWidth / this.survivorSprite.naturalHeight));
+        ctx.drawImage(this.survivorSprite, x - sw * 0.5, y - sh + 4, sw, sh);
       }
       return;
     }
     const veh = VEHICLES[vehicleId] || VEHICLES.sunburst_moped;
-    const sprite = this.vehicleSprites[veh.id];
+    const sprite = (!moving && this.parkedVehicleSprites[veh.id]) ? this.parkedVehicleSprites[veh.id] : this.vehicleSprites[veh.id];
     const bounce = moving ? Math.sin(this.time * 5) * 0.45 : 0;
     const vy = y + bounce;
 

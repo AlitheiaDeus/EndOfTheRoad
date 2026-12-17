@@ -308,7 +308,7 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
   let bodyHtml = `<p class="poi-tell">${stop.tell}</p>`;
 
   if (sub === 'shelter' && stop.isDedicatedShelter && state.shelter) {
-    bodyHtml = renderShelterSubview(state, stop);
+    bodyHtml = renderShelterSubview(state, stop, uiState);
   } else if (sub === 'barter' && actions.includes('barter')) {
     bodyHtml = renderBarterSubview(state, stop, uiState);
   } else if (sub === 'services' && actions.includes('services')) {
@@ -356,6 +356,9 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
   el.querySelector('[data-stop-act="raid"]')?.addEventListener('click', () => dispatch({ type: 'startRaid' }));
   el.querySelector('[data-stop-act="leave"]')?.addEventListener('click', () => dispatch({ type: 'leaveStop' }));
 
+  el.querySelectorAll('[data-shelter-offer]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({ type: 'toggleShelterOffer', key: b.dataset.shelterOffer }));
+  });
   el.querySelectorAll('[data-shelter-act]').forEach((b) => {
     b.addEventListener('click', () => dispatch({ type: 'shelterAction', action: b.dataset.shelterAct }));
   });
@@ -389,23 +392,57 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
   el.querySelector('[data-action="execute-barter"]')?.addEventListener('click', () => dispatch({ type: 'executeBarter' }));
 }
 
-function renderShelterSubview(state, stop) {
+function renderShelterSubview(state, stop, uiState) {
   const sh = state.shelter;
   const surge = state.surge || { phase: 'calm', minutesLeft: 210 };
+  const offerKeys = uiState.shelterOfferKeys || new Set();
+  const stayCost = stop.hasGarage ? 20 : 12;
+  const tradeIn = ENGINE.getRigTradeInValue(state);
   const garageNote = stop.hasGarage
     ? (sh.garagePaid ? 'GARAGE BAY PAID (RIG SAFE)' : 'GARAGE AVAILABLE (UNPAID — RIG AT RISK IN SURGE)')
     : 'NO GARAGE HERE (RIG EXPOSED OUTSIDE IF SURGE HITS)';
 
+  const playerItems = [
+    ...(state.cargo.goBag.items || []).map((e, index) => ({ container: 'goBag', index, id: e.id, key: `goBag:${index}` })),
+    ...(state.cargo.trunk.items || []).map((e, index) => ({ container: 'trunk', index, id: e.id, key: `trunk:${index}` })),
+  ];
+  let offerVal = 0;
+  for (const key of offerKeys) {
+    const found = playerItems.find((p) => p.key === key);
+    if (found) offerVal += getBarterValue(state, found.id, 'player', stop);
+  }
+
+  const offerPillsHtml = playerItems.length === 0
+    ? '<span class="muted-note">No cargo to offer.</span>'
+    : playerItems.map((p) => {
+        const val = getBarterValue(state, p.id, 'player', stop);
+        const sel = offerKeys.has(p.key);
+        return `
+          <button type="button" class="dossier-btn btn-sm ${sel ? 'btn-primary' : ''}" data-shelter-offer="${p.key}">
+            ${ITEMS[p.id]?.name || p.id} (${val})
+          </button>
+        `;
+      }).join('');
+
   const travellersHtml = (sh.travellers || []).map((t) => {
-    const stockBtns = (t.stock || []).map((itemId, idx) => `
-      <button type="button" class="dossier-btn btn-sm" data-trv-id="${t.id}" data-trv-buy="${idx}">
-        ${ITEMS[itemId]?.name || itemId} (1 CARGO)
-      </button>
-    `).join('');
+    const stockBtns = (t.stock || []).map((itemId, idx) => {
+      const price = getBarterValue(state, itemId, 'trader', stop);
+      return `
+        <button type="button" class="dossier-btn btn-sm" data-trv-id="${t.id}" data-trv-buy="${idx}" ${offerVal >= price ? '' : 'disabled'}>
+          ${ITEMS[itemId]?.name || itemId} (${price} VAL)
+        </button>
+      `;
+    }).join('');
     const rigVeh = t.offerVehicleId ? VEHICLES[t.offerVehicleId] : null;
-    const rigBtn = rigVeh
-      ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-trv-rig="${t.id}">TRADE 2 CARGO FOR ${rigVeh.name.toUpperCase()}</button>`
-      : '';
+    let rigBtn = '';
+    if (rigVeh) {
+      const rigPrice = ENGINE.getRigBarterPrice(rigVeh);
+      const netCost = Math.max(0, rigPrice - tradeIn);
+      const label = tradeIn > 0
+        ? `TRADE IN + ${netCost} VAL FOR ${rigVeh.name.toUpperCase()}`
+        : `BUY ${rigVeh.name.toUpperCase()} (${netCost} VAL)`;
+      rigBtn = `<button type="button" class="dossier-btn btn-sm btn-primary" data-trv-rig="${t.id}" ${offerVal >= netCost ? '' : 'disabled'}>${label}</button>`;
+    }
     return `
       <div class="traveller-card">
         <div class="traveller-head"><strong>${t.name}</strong><span>${t.role}</span></div>
@@ -423,10 +460,13 @@ function renderShelterSubview(state, stop) {
       </div>
       <div class="muted-note">${garageNote}</div>
       <div class="shelter-btn-row">
-        <button type="button" class="dossier-btn btn-sm" data-shelter-act="pay_stay" ${sh.stayPaid ? 'disabled' : ''}>PAY BUNK${stop.hasGarage ? ' &amp; GARAGE' : ''} (1 CARGO)</button>
+        <button type="button" class="dossier-btn btn-sm" data-shelter-act="pay_stay" ${!sh.stayPaid && offerVal >= stayCost ? '' : 'disabled'}>PAY BUNK${stop.hasGarage ? ' &amp; GARAGE' : ''} (${stayCost} VAL)</button>
         <button type="button" class="dossier-btn btn-sm btn-danger" data-shelter-act="defend_night" ${sh.defendedTonight ? 'disabled' : ''}>JOIN NIGHTLY RAID DEFENSE</button>
         <button type="button" class="dossier-btn btn-sm btn-primary" data-shelter-act="pass_cycle" ${sh.stayPaid ? '' : 'disabled'}>PASS CYCLE (WAIT OUT SURGE / ROTATE TRAVELLERS)</button>
+        ${state.vehicle.id !== 'on_foot' ? `<button type="button" class="dossier-btn btn-sm" data-shelter-act="strip_rig">STRIP RIG FOR PARTS</button>` : ''}
       </div>
+      <div class="menu-box-label" style="margin-top:6px;">SELECT CARGO TO OFFER · OFFERED VALUE: <strong>${offerVal}</strong>${tradeIn > 0 ? ` (RIG TRADE-IN: +${tradeIn})` : ''}</div>
+      <div class="traveller-actions">${offerPillsHtml}</div>
       <div class="menu-box-label" style="margin-top:6px;">TRAVELLERS AT SHELTER</div>
       <div class="travellers-list">${travellersHtml || '<div class="muted-note">No travellers this cycle.</div>'}</div>
     </div>

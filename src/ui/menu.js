@@ -32,7 +32,10 @@ export function renderTitleMenu(state, uiState, hasSavedRun, dispatch) {
   let bodyHtml = '';
 
   if (tab === 'play') {
-    const bgCardsHtml = STARTING_BACKGROUNDS.map((id) => {
+    const selectableIds = uiState.ngPlusUnlocked
+      ? [...STARTING_BACKGROUNDS, 'enforcer', 'operative', 'whiteout']
+      : STARTING_BACKGROUNDS;
+    const bgCardsHtml = selectableIds.map((id) => {
       const b = BACKGROUNDS[id];
       const v = VEHICLES[b.startingVehicle];
       const active = id === selBgId;
@@ -40,7 +43,7 @@ export function renderTitleMenu(state, uiState, hasSavedRun, dispatch) {
         <button type="button" class="menu-bg-tab ${active ? 'is-active' : ''}" data-select-bg="${id}">
           <img src="${b.portrait}" alt="${b.name}">
           <div>
-            <strong>${b.name}</strong>
+            <strong>${b.name} ${b.tier === 'evolved' ? '<em class="badge-tier is-evolved">NG+</em>' : ''}</strong>
             <span>${v?.name || ''}</span>
           </div>
         </button>
@@ -88,9 +91,9 @@ export function renderTitleMenu(state, uiState, hasSavedRun, dispatch) {
             <div class="preview-details">
               <div class="preview-header">
                 <h2>${bg.name}</h2>
-                <span class="badge-tier">STARTER</span>
+                <span class="badge-tier ${bg.tier === 'evolved' ? 'is-evolved' : ''}">${bg.tier === 'evolved' ? 'NG+ EVOLVED' : 'STARTER'}</span>
               </div>
-              <p class="preview-summary">${bg.summary}</p>
+              <p class="preview-summary">${bg.summary} <span class="muted-note">(Pre-collapse identity &amp; carried-over instincts.)</span></p>
               <div class="preview-loadout">
                 <div><span>OUTFIT</span><strong>${bg.outfitName}</strong></div>
                 <div><span>WEAPON</span><strong>${bg.weaponName} (${bg.weaponDamage} DMG)</strong></div>

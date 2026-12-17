@@ -362,22 +362,28 @@ function assertFiniteState(state, context) {
   const sShelter = ENGINE.createInitialState(89, 'ex_military', false);
   sShelter.world.pois = [{ ...STOPS.boiler_basement }];
   ENGINE.pullOver(sShelter, 0);
-  assert.ok(ENGINE.shelterAction(sShelter, 'pay_stay').ok, 'paid bunk');
+  const refs1 = sShelter.cargo.goBag.items.map((_, index) => ({ container: 'goBag', index }));
+  assert.ok(ENGINE.shelterAction(sShelter, 'pay_stay', { offerRefs: refs1.slice(0, 2) }).ok, 'paid bunk with selected cargo');
   sShelter.surge.minutesLeft = 100;
   ENGINE.shelterAction(sShelter, 'pass_cycle');
   assert.equal(sShelter.gameOver, false, 'survived surge inside Dedicated Shelter');
   assert.equal(sShelter.vehicle.id, 'on_foot', 'exposed rig destroyed at shelter without garage');
 
-  // Inside Dedicated Shelter WITH paid garage -> Both player and rig survive
+  // Inside Dedicated Shelter WITH paid garage -> Both player and rig survive; test strip_rig & trade-in
   const sGarage = ENGINE.createInitialState(90, 'ex_military', false);
   sGarage.world.pois = [{ ...STOPS.blockaded_overpass }];
   ENGINE.pullOver(sGarage, 0);
-  assert.ok(ENGINE.shelterAction(sGarage, 'pay_stay').ok, 'paid bunk & garage');
+  const refs2 = sGarage.cargo.goBag.items.map((_, index) => ({ container: 'goBag', index }));
+  assert.ok(ENGINE.shelterAction(sGarage, 'pay_stay', { offerRefs: refs2.slice(0, 3) }).ok, 'paid bunk & garage with selected cargo');
   sGarage.surge.minutesLeft = 100;
   ENGINE.shelterAction(sGarage, 'pass_cycle');
   assert.equal(sGarage.gameOver, false, 'survived surge');
   assert.equal(sGarage.vehicle.id, 'dusty_commuter', 'rig survived inside paid garage');
-  console.log('PASS 13: Rolling Death Permadeath, Shelter Survival & Garage Exposure');
+
+  assert.ok(ENGINE.shelterAction(sGarage, 'strip_rig').ok, 'stripped rig for parts');
+  assert.equal(sGarage.vehicle.id, 'on_foot', 'on foot after stripping rig');
+  assert.ok(sGarage.lootBox && sGarage.lootBox.items.length >= 2, 'salvaged parts & fuel into loot box');
+  console.log('PASS 13: Rolling Death Permadeath, Shelter Survival, Weighted Trade & Strip-Rig');
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED');

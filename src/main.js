@@ -10,17 +10,36 @@ import { renderModals } from './ui/modals.js';
 
 let gameState = ENGINE.createInitialState(Date.now() & 0xffffff);
 let hasSavedRun = false;
+
+function readNgPlus() {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('etr_ng_plus') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function unlockNgPlus() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem('etr_ng_plus', '1');
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 const uiState = {
   menuOpen: true,
   menuTab: 'play',
   selectedBgId: 'delivery_rider',
   menuEndless: false,
+  ngPlusUnlocked: readNgPlus(),
   activeModal: null,
   highlightTreat: null,
   woundUid: null,
   stopSubView: 'barter',
   barterPlayerKeys: new Set(),
   barterTraderIndices: new Set(),
+  shelterOfferKeys: new Set(),
   cpTariffKeys: new Set(),
   openBagRefs: [],
   inspectedItem: null,
@@ -125,6 +144,7 @@ function dispatch(cmd) {
         uiState.stopSubView = stop?.isDedicatedShelter ? 'shelter' : (stop?.actions?.includes('barter') ? 'barter' : 'info');
         uiState.barterPlayerKeys.clear();
         uiState.barterTraderIndices.clear();
+        uiState.shelterOfferKeys.clear();
         mutated = true;
       }
       break;
@@ -134,6 +154,7 @@ function dispatch(cmd) {
       ENGINE.leaveStop(gameState);
       uiState.barterPlayerKeys.clear();
       uiState.barterTraderIndices.clear();
+      uiState.shelterOfferKeys.clear();
       mutated = true;
       break;
 
@@ -155,10 +176,22 @@ function dispatch(cmd) {
       break;
     }
 
+    case 'toggleShelterOffer':
+      if (uiState.shelterOfferKeys.has(cmd.key)) uiState.shelterOfferKeys.delete(cmd.key);
+      else uiState.shelterOfferKeys.add(cmd.key);
+      break;
+
     case 'shelterAction': {
-      const res = ENGINE.shelterAction(gameState, cmd.action, cmd);
+      const offerRefs = [...uiState.shelterOfferKeys].map((k) => {
+        const [container, idx] = k.split(':');
+        return { container, index: Number(idx) };
+      });
+      const res = ENGINE.shelterAction(gameState, cmd.action, { ...cmd, offerRefs });
       if (!res.ok) setNotice(res.reason);
-      else mutated = true;
+      else {
+        uiState.shelterOfferKeys.clear();
+        mutated = true;
+      }
       break;
     }
     case 'scavengeRoad': {
@@ -436,6 +469,7 @@ function dispatch(cmd) {
       uiState.activeModal = null;
       uiState.barterPlayerKeys.clear();
       uiState.barterTraderIndices.clear();
+      uiState.shelterOfferKeys.clear();
       uiState.cpTariffKeys.clear();
       uiState.inspectedItem = null;
       uiState.openBagRefs = [];
@@ -470,6 +504,10 @@ function dispatch(cmd) {
 }
 
 function renderAll() {
+  if (gameState.evolved || gameState.campaignEnded) {
+    unlockNgPlus();
+    uiState.ngPlusUnlocked = true;
+  }
   renderConsole(gameState, uiState, dispatch);
   renderHud(gameState);
   renderModals(gameState, uiState, dispatch);
