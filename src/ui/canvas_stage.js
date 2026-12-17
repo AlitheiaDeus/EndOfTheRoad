@@ -457,10 +457,12 @@ export class StageRenderer {
     const bounce = moving ? Math.sin(this.time * 5) * 0.45 : 0;
     const vy = y + bounce;
 
-    // True-to-scale stage factor (1m = 100 SVG px * 0.44)
+    // True-to-scale stage factor (1m = 100 SVG px * 0.44), preserving natural sprite aspect ratio
     const scale = 0.44;
     const drawW = Math.round(veh.widthPx * scale);
-    const drawH = Math.round(veh.heightPx * scale);
+    const drawH = (sprite && sprite.complete && sprite.naturalWidth > 0)
+      ? Math.round(drawW * (sprite.naturalHeight / sprite.naturalWidth))
+      : Math.round(veh.heightPx * scale);
 
     ctx.save();
     // Headlight cone at dusk/night
