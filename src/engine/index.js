@@ -60,18 +60,25 @@ export const ENGINE = Object.freeze({
   isItemFavored: cargo.isItemFavored,
   executeBarter: cargo.executeBarter,
 
-  // World & Stops
+  // World, Routes, Shelters & Story Encounters
+  advanceSurgeClock: world.advanceSurgeClock,
   canDriveForward: world.canDriveForward,
   driveForward: world.driveForward,
   pullOver: world.pullOver,
   leaveStop: world.leaveStop,
+  shelterAction: world.shelterAction,
   scavengeStop: world.scavengeStop,
   useStopService: world.useStopService,
   restAtStop: world.restAtStop,
-  campOnRoad: world.campOnRoad,
   scavengeArea: world.scavengeArea,
   enterCheckpoint: world.enterCheckpoint,
   checkpointAction: world.checkpointAction,
+  triggerRoadEncounter: world.triggerRoadEncounter,
+  resolveEncounterChoice: world.resolveEncounterChoice,
+  closeEncounter: world.closeEncounter,
+  hasItemInCargo: world.hasItemInCargo,
+  resolveCampaignFinale: world.resolveCampaignFinale,
+  enableEndlessMode: world.enableEndlessMode,
 
   // Combat & Capture
   computeRaidRoundCount: raid.computeRaidRoundCount,

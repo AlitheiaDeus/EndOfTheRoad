@@ -142,10 +142,10 @@ function bindGearEvents(root, dispatch) {
 }
 
 function renderRigModal(state) {
-  const veh = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
-  const hasFuelCan = state.cargo.goBag.includes('fuel_can') || state.cargo.trunk.includes('fuel_can');
-  const hasScrap = state.cargo.goBag.includes('scrap_parts') || state.cargo.trunk.includes('scrap_parts');
-  const isCrippled = veh.id !== 'rusty_trike' && (state.vehicle.hull <= 15 || state.vehicle.fuel < veh.fuelPerArea);
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+  const hasFuelCan = state.cargo.goBag.items.some((i) => i.id === 'fuel_can') || state.cargo.trunk.items.some((i) => i.id === 'fuel_can');
+  const hasScrap = state.cargo.goBag.items.some((i) => i.id === 'scrap_parts') || state.cargo.trunk.items.some((i) => i.id === 'scrap_parts');
+  const isCrippled = veh.id !== 'on_foot' && (state.vehicle.broken || state.vehicle.fuel < veh.fuelPerArea);
 
   return `
     <div class="modal-backdrop" data-backdrop="close">
@@ -156,19 +156,19 @@ function renderRigModal(state) {
         </div>
         <div class="modal-body">
           <div class="rig-schematic-box">
-            <img src="${veh.svgAsset}" alt="${veh.name}">
+            <img src="${veh.pngAsset || veh.svgAsset || ''}" alt="${veh.name}">
             <span class="rig-scale-tag">${veh.lengthM.toFixed(2)}m L × ${veh.heightM.toFixed(2)}m H</span>
           </div>
           <p class="poi-tell">${veh.desc}</p>
           <div class="subview-box" style="font-family:var(--font-mono);font-size:0.78rem;">
-            <div>STATUS: <b>${state.vehicle.id === 'on_foot' ? 'ON FOOT' : (state.vehicle.hull > 0 ? 'OPERATIONAL' : 'BROKEN')}</b></div>
+            <div>STATUS: <b>${state.vehicle.id === 'on_foot' ? 'ON FOOT' : (!state.vehicle.broken ? 'OPERATIONAL' : 'BROKEN')}</b></div>
             <div>FUEL: <b>${veh.maxFuel > 0 ? `${state.vehicle.fuel} / ${veh.maxFuel}` : 'NONE (PEDAL)'}</b></div>
             <div>TRUNK SLOTS: <b>${veh.trunkSlots}</b> · SHELTER: <b>${veh.shelter ? 'YES' : 'NO'}</b></div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
             <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="refuel" ${hasFuelCan && veh.maxFuel > 0 ? '' : 'disabled'}>REFUEL (FUEL CAN)</button>
-            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="repair" ${hasScrap ? '' : 'disabled'}>PATCH HULL (SCRAP PARTS)</button>
-            ${veh.id !== 'rusty_trike' ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-rig-act="pry">${isCrippled ? 'PRY TRUNK &amp; ABANDON TO TRIKE' : 'ABANDON RIG TO TRIKE'}</button>` : ''}
+            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="repair" ${hasScrap && state.vehicle.broken ? '' : 'disabled'}>REPAIR RIG (SCRAP PARTS)</button>
+            ${veh.id !== 'on_foot' ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-rig-act="pry">${isCrippled ? 'PRY TRUNK &amp; ABANDON RIG' : 'ABANDON RIG'}</button>` : ''}
           </div>
         </div>
       </div>
@@ -266,12 +266,11 @@ function renderGameOverModal(state) {
       <div class="modal-box modal-narrow">
         <div class="modal-header">
           <span>Run Ended · Casualty Report</span>
-          <span>MILE ${state.world.miles}</span>
+          <span>AREA ${state.world.area}/${state.world.areasPerZone}</span>
         </div>
         <div class="modal-body">
           <p class="poi-tell">${state.gameOverReason || 'Untreated trauma claimed the survivor.'}</p>
           <div class="subview-box" style="font-family:var(--font-mono);font-size:0.76rem;">
-            <div>DISTANCE: <b>${state.world.miles} MILES</b></div>
             <div>STOPS VISITED: <b>${state.stats.stopsVisited}</b> · RAIDS WON: <b>${state.stats.raidsWon}</b></div>
             <div>LANDMARKS: <b>${state.stats.landmarksFound}</b></div>
           </div>

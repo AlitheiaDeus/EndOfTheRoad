@@ -482,18 +482,29 @@ export function useItem(state, containerRef, index, targetUid = null) {
 
   switch (itemId) {
     case 'ration_pack':
+    case 'jerky_pack':
+    case 'canned_beans':
       ch1.current = clamp(ch1.current + 16, 0, effMax);
       state.channels.ch4 = clamp(state.channels.ch4 + 5, 0, 100);
       grid.items.splice(index, 1);
-      addLog(state, 'travel', 'Ate ration pack. Exertion steadied.');
+      addLog(state, 'travel', `Ate ${item.name}. Exertion steadied.`);
       return { ok: true };
 
     case 'hot_stew':
+    case 'canned_soup':
       ch1.current = clamp(ch1.current + 20, 0, effMax);
       state.channels.ch4 = clamp(state.channels.ch4 + 10, 0, 100);
       relieveCh2(state, 'temperature', 22);
       grid.items.splice(index, 1);
-      addLog(state, 'travel', 'Ate hot stew. Core warmed up.');
+      addLog(state, 'travel', `Ate ${item.name}. Core warmed up.`);
+      return { ok: true };
+
+    case 'thermos_flask':
+      ch1.current = clamp(ch1.current + 18, 0, effMax);
+      state.channels.ch4 = clamp(state.channels.ch4 + 12, 0, 100);
+      relieveCh2(state, 'temperature', 25);
+      grid.items.splice(index, 1);
+      addLog(state, 'travel', 'Drank hot broth from steel thermos.');
       return { ok: true };
 
     case 'clean_water':
@@ -514,9 +525,19 @@ export function useItem(state, containerRef, index, targetUid = null) {
 
     case 'hand_warmer':
     case 'fire_starter':
+    case 'pocket_lighter':
       relieveCh2(state, 'temperature', itemId === 'hand_warmer' ? 28 : 20);
       grid.items.splice(index, 1);
       addLog(state, 'travel', `Used ${item.name}. Warmth restored.`);
+      return { ok: true };
+
+    case 'steel_plate':
+      if (state.vehicle.id === 'on_foot' || !state.vehicle.broken) {
+        return { ok: false, reason: 'Rig is already operational.' };
+      }
+      state.vehicle.broken = false;
+      grid.items.splice(index, 1);
+      addLog(state, 'travel', 'Bolted steel plate onto rig — operational.');
       return { ok: true };
 
     case 'soap_bar':
@@ -553,10 +574,10 @@ export function useItem(state, containerRef, index, targetUid = null) {
       return { ok: true };
 
     case 'scrap_parts':
-      if (state.vehicle.id === 'on_foot' || state.vehicle.hull >= vehDef.maxHull) {
-        return { ok: false, reason: 'Hull is already intact.' };
+      if (state.vehicle.id === 'on_foot' || !state.vehicle.broken) {
+        return { ok: false, reason: 'Rig is already operational.' };
       }
-      state.vehicle.hull = vehDef.maxHull;
+      state.vehicle.broken = false;
       grid.items.splice(index, 1);
       addLog(state, 'travel', 'Patched rig back to running order.');
       return { ok: true };
@@ -567,14 +588,13 @@ export function useItem(state, containerRef, index, targetUid = null) {
 }
 
 export function destroyVehicle(state, reason = 'Vehicle wrecked beyond repair.') {
-  const prevVeh = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const prevVeh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
   if (prevVeh.id === 'on_foot') return;
 
   const fallback = VEHICLES.on_foot;
   state.vehicle = {
     id: fallback.id,
     fuel: 0,
-    hull: 0,
     broken: false,
   };
   state.cargo.trunk = { cols: 0, rows: 0, items: [] };
@@ -582,7 +602,7 @@ export function destroyVehicle(state, reason = 'Vehicle wrecked beyond repair.')
 }
 
 export function pryJammedTrunk(state) {
-  if (state.vehicle.id === 'on_foot' || state.vehicle.id === 'rusty_trike') {
+  if (state.vehicle.id === 'on_foot') {
     return { ok: false, reason: 'No jammed trunk to pry.' };
   }
   spendCh1(state, 18);

@@ -3,13 +3,16 @@
  * Left: Survivor Dossier | Center: Tactical Deck (Cruise / Stop / Barter / Raid / Checkpoint) | Right: Field Log
  */
 import { CONFIG } from '../config.js';
+import { BACKGROUNDS } from '../data/backgrounds.js';
 import { ITEMS } from '../data/items.js';
+import { OFFROAD_VEHICLES, ROUTES } from '../data/routes.js';
 import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, ZONES } from '../data/zones.js';
 import { getBarterValue, getTrunkCapacity, isItemFavored } from '../engine/cargo.js';
 import { getProtectionStats } from '../engine/channels.js';
-import { FALLBACK_SILHOUETTE_SVG, iconSvg, renderDossierPortraitSvg } from './icons.js';
-import { renderGridContainer, renderInventoryOverlays, renderPaperDollSvg } from './inventory_ui.js';
+import { ENGINE } from '../engine/index.js';
+import { iconSvg } from './icons.js';
+import { renderGridContainer, renderInventoryOverlays } from './inventory_ui.js';
 
 export function renderConsole(state, uiState, dispatch) {
   renderDossierCol(state, dispatch);
@@ -21,13 +24,14 @@ function renderDossierCol(state, dispatch) {
   const el = document.getElementById('dossier-col');
   if (!el) return;
 
-  const outfit = ITEMS[state.equip.outfit] || ITEMS.outfit_scavenger;
-  const prot = getProtectionStats(state);
-  window.__DOSSIER_FALLBACK__ = renderDossierPortraitSvg(state.equip);
-  const portraitHtml = `<img src="./assets/survivor_head.svg" alt="${outfit.name}" onerror="this.parentElement.innerHTML = window.__DOSSIER_FALLBACK__;">`;
+  const bg = BACKGROUNDS[state.backgroundId] || BACKGROUNDS.delivery_rider;
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+  const skillsHtml = Object.entries(bg.skills || {}).map(([k, v]) => `
+    <span class="skill-pill"><span>${k.slice(0, 4).toUpperCase()}</span><strong>${v}</strong></span>
+  `).join('');
 
   const woundsHtml = state.channels.ch3.length === 0
-    ? '<div class="muted-note">No active injuries.</div>'
+    ? ''
     : state.channels.ch3.map((w) => `
         <button type="button" class="wound-tag ${w.treated ? 'is-treated' : ''}" data-action="click-wound" data-uid="${w.uid}" title="${w.treated ? 'Treated' : `Needs ${w.requiredTreatment}`}">
           <span>${w.name}</span>
@@ -37,23 +41,33 @@ function renderDossierCol(state, dispatch) {
 
   el.innerHTML = `
     <div class="col-header">
-      <span>Survivor Dossier</span>
+      <span>${bg.name}</span>
+      <span class="badge-tier ${bg.tier === 'evolved' ? 'is-evolved' : ''}">${bg.tier === 'evolved' ? 'EVOLVED' : 'STARTER'}</span>
     </div>
     <div class="dossier-layout">
-      <div class="dossier-top">
-        <div class="portrait-card">${portraitHtml}</div>
-        <div class="dossier-meta">
-          <div class="outfit-tag">${outfit.tagLabel || outfit.name}</div>
+      <div class="dossier-hero">
+        <div class="portrait-full-wrap">
+          <img class="bg-full-portrait" src="${bg.portrait}" alt="${bg.name}">
+        </div>
+        <div class="dossier-hero-info">
+          <div class="loadout-card">
+            <div class="loadout-line"><span>GEAR</span><strong>${bg.outfitName}</strong></div>
+            <div class="loadout-line"><span>ARM</span><strong>${bg.weaponName} (${bg.weaponDamage} DMG)</strong></div>
+            <div class="loadout-line"><span>RIG</span><strong>${veh.name}</strong></div>
+          </div>
+          <div class="skill-pills-row">${skillsHtml}</div>
+          <p class="perk-line"><strong>${bg.perkName}:</strong> ${bg.perkDesc}</p>
         </div>
       </div>
 
       <div id="status-strip" aria-label="Survivor Telemetry"></div>
 
-      <div class="dossier-equip-wrap">
-        ${renderPaperDollSvg(state)}
+      <div class="dossier-cargo-btns">
+        <button type="button" class="dossier-btn" data-action="open-gear">GO-BAG &amp; POCKETS</button>
+        <button type="button" class="dossier-btn" data-action="open-rig">RIG &amp; TRUNK</button>
       </div>
 
-      ${state.channels.ch3.length > 0 ? `<div class="wound-list">${woundsHtml}</div>` : ''}
+      ${woundsHtml ? `<div class="wound-list">${woundsHtml}</div>` : ''}
     </div>
   `;
 
@@ -66,9 +80,6 @@ function renderDossierCol(state, dispatch) {
       dispatch({ type: 'openModal', modal: 'gear', highlightTreat: w?.requiredTreatment || null, woundUid: uid });
     });
   });
-  el.querySelectorAll('[data-unequip]').forEach((slotEl) => {
-    slotEl.addEventListener('click', () => dispatch({ type: 'unequipSlot', slot: slotEl.dataset.unequip }));
-  });
 }
 
 function renderTacticalCol(state, uiState, dispatch) {
@@ -79,67 +90,147 @@ function renderTacticalCol(state, uiState, dispatch) {
 
   if (state.mode === 'cruise') {
     renderCruiseDeck(el, state, banner, dispatch);
+  } else if (state.mode === 'encounter') {
+    renderEncounterDeck(el, state, dispatch);
   } else if (state.mode === 'stop') {
     renderStopDeck(el, state, uiState, banner, dispatch);
   } else if (state.mode === 'raid') {
     renderRaidDeck(el, state, banner, dispatch);
   } else if (state.mode === 'checkpoint') {
     renderCheckpointDeck(el, state, uiState, banner, dispatch);
+  } else if (state.mode === 'ending') {
+    renderEndingDeck(el, state, dispatch);
   } else {
     el.innerHTML = `<div class="col-header"><span>Tactical Deck</span></div><div class="deck-scroll">${banner}<p class="muted-note">Resolve active encounter modal.</p></div>`;
   }
 }
 
-function renderCruiseDeck(el, state, banner, dispatch) {
-  const veh = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
-  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-  const clue = state.world.landmarkClue;
+function renderEncounterDeck(el, state, dispatch) {
+  const enc = state.world.activeEncounter;
+  if (!enc) return;
+  const bg = BACKGROUNDS[state.backgroundId] || BACKGROUNDS.delivery_rider;
 
-  const poisHtml = state.world.pois.map((poi, idx) => `
-    <div class="poi-card ${poi.isLandmark ? 'is-landmark' : ''}">
-      <div>
-        <div class="poi-head">
-          <span class="poi-title">${iconSvg(poi.icon)}${poi.title}</span>
-          <span class="risk-tag risk-${poi.risk}">${poi.risk}</span>
-        </div>
-        <p class="poi-tell">${poi.tell}</p>
+  if (enc.resolution) {
+    const res = enc.resolution;
+    el.innerHTML = `
+      <div class="col-header">
+        <span>Story Encounter · ${enc.tag || 'EVENT'}</span>
+        <span class="badge-tier ${res.passed ? 'is-evolved' : ''}">${res.passed ? 'SUCCESS' : 'COMPLICATION'}</span>
       </div>
-      <button type="button" class="dossier-btn btn-sm" data-pull="${idx}">PULL OVER</button>
+      <div class="deck-scroll">
+        <div class="encounter-card">
+          <h3 class="encounter-title">${enc.title}</h3>
+          ${res.checkNote ? `<div class="encounter-check-note">${res.checkNote}</div>` : ''}
+          <p class="encounter-prose">${res.text}</p>
+          ${res.evolvedTo ? `<div class="evolution-banner">BACKGROUND EVOLVED → <strong>${res.evolvedTo}</strong>! New portrait, skillset, and weapon unlocked.</div>` : ''}
+          <div class="encounter-actions">
+            <button type="button" class="dossier-btn btn-primary" data-action="close-encounter">BACK ON THE ROAD</button>
+          </div>
+        </div>
+      </div>
+    `;
+    el.querySelector('[data-action="close-encounter"]')?.addEventListener('click', () => dispatch({ type: 'closeEncounter' }));
+    return;
+  }
+
+  const choicesHtml = enc.choices.map((c) => {
+    const hasReq = !c.requireItem || ENGINE.hasItemInCargo(state, c.requireItem);
+    const skillBadge = c.skillCheck
+      ? `<span class="choice-tag">[${c.skillCheck.skill.toUpperCase()} ${bg.skills?.[c.skillCheck.skill] || 1} vs DC ${c.skillCheck.dc}]</span>`
+      : c.requireItem
+        ? `<span class="choice-tag ${hasReq ? 'is-ready' : 'is-locked'}">[ITEM: ${ITEMS[c.requireItem]?.name || c.requireItem}]</span>`
+        : '';
+    return `
+      <button type="button" class="encounter-choice-btn" data-enc-choice="${c.id}" ${hasReq ? '' : 'disabled'}>
+        <div class="choice-top">
+          <strong>${c.label}</strong>
+          ${skillBadge}
+        </div>
+        <span class="choice-hint">${c.hint}</span>
+      </button>
+    `;
+  }).join('');
+
+  el.innerHTML = `
+    <div class="col-header">
+      <span>Story Encounter · ${enc.tag || 'EVENT'}</span>
     </div>
-  `).join('');
-
-  const driveCost = veh.maxFuel <= 0
-    ? `${CONFIG.MINS_PER_TRAVEL}m · -${veh.pedalCh1PerArea} STAMINA`
-    : `${CONFIG.MINS_PER_TRAVEL}m · -${veh.fuelPerArea} FUEL`;
-
-  const canDrive = veh.maxFuel <= 0 || (state.vehicle.fuel >= veh.fuelPerArea && state.vehicle.hull > 0);
-
-  const driveCardHtml = `
-    <div class="poi-card">
-      <div>
-        <div class="poi-head">
-          <span class="poi-title">${iconSvg('road')}${state.vehicle.id === 'on_foot' ? 'KEEP WALKING' : 'KEEP DRIVING'}</span>
-          <span class="risk-tag">${driveCost}</span>
-        </div>
-        <p class="poi-tell">${clue ? `Landmark ahead (${clue.areasRemaining} areas).` : `Press on toward the next stretch of ${zone.name}.`}</p>
-      </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" class="dossier-btn btn-sm" data-drive="forward" ${canDrive ? '' : 'disabled'}>${state.vehicle.id === 'on_foot' ? 'WALK FORWARD [SPACE]' : 'DRIVE FORWARD [SPACE]'}</button>
-        ${clue ? `<button type="button" class="dossier-btn btn-sm" data-drive="landmark">LANDMARK (${clue.areasRemaining})</button>` : ''}
+    <div class="deck-scroll">
+      <div class="encounter-card">
+        <h3 class="encounter-title">${enc.title}</h3>
+        <p class="encounter-prose">${enc.lead}</p>
+        <div class="encounter-choices">${choicesHtml}</div>
       </div>
     </div>
   `;
 
-  const campCardHtml = `
-    <div class="poi-card">
+  el.querySelectorAll('[data-enc-choice]').forEach((btn) => {
+    btn.addEventListener('click', () => dispatch({ type: 'resolveEncounter', choiceId: btn.dataset.encChoice }));
+  });
+}
+
+function renderEndingDeck(el, state, dispatch) {
+  const end = state.ending;
+  if (!end) return;
+  el.innerHTML = `
+    <div class="col-header">
+      <span>Campaign Finale</span>
+      <span class="badge-tier is-evolved">${end.rank}</span>
+    </div>
+    <div class="deck-scroll">
+      <div class="encounter-card is-ending">
+        <h3 class="encounter-title">${end.title}</h3>
+        <p class="encounter-prose">${end.epilogue}</p>
+        <div class="ending-stats">
+          <span><strong>Background:</strong> ${end.backgroundName}</span>
+          <span><strong>Rig:</strong> ${end.vehicleName}</span>
+          <span><strong>Stories:</strong> ${end.encounters}</span>
+          <span><strong>Raids Won:</strong> ${end.raidsWon}</span>
+        </div>
+        <div class="encounter-actions">
+          <button type="button" class="dossier-btn btn-primary" data-action="endless">CONTINUE IN ENDLESS MODE</button>
+          <button type="button" class="dossier-btn" data-action="open-menu">RETURN TO TITLE MENU</button>
+        </div>
+      </div>
+    </div>
+  `;
+  el.querySelector('[data-action="endless"]')?.addEventListener('click', () => dispatch({ type: 'enableEndlessMode' }));
+  el.querySelector('[data-action="open-menu"]')?.addEventListener('click', () => dispatch({ type: 'openMenu' }));
+}
+
+function renderCruiseDeck(el, state, banner, dispatch) {
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  const surge = state.surge || { phase: 'calm', minutesLeft: 210 };
+
+  const poisHtml = state.world.pois.map((poi, idx) => {
+    const shelterBadge = poi.isDedicatedShelter
+      ? `<span class="badge-tier is-evolved">${poi.hasGarage ? 'SHELTER + GARAGE' : 'SHELTER (NO GARAGE)'}</span>`
+      : `<span class="badge-tier">EXPOSED · ${poi.risk.toUpperCase()}</span>`;
+    return `
+      <div class="poi-card ${poi.isLandmark ? 'is-landmark' : ''}">
+        <div>
+          <div class="poi-head">
+            <span class="poi-title">${iconSvg(poi.icon)}${poi.title}</span>
+            ${shelterBadge}
+          </div>
+          <p class="poi-tell">${poi.tell}</p>
+        </div>
+        <button type="button" class="dossier-btn btn-sm" data-pull="${idx}">PULL OVER</button>
+      </div>
+    `;
+  }).join('');
+
+  const surgeCardHtml = `
+    <div class="poi-card ${surge.phase === 'warning' ? 'is-surge-warn' : ''}">
       <div>
         <div class="poi-head">
-          <span class="poi-title">${iconSvg('camp')}SETUP CAMP</span>
-          <span class="risk-tag">30M</span>
+          <span class="poi-title">${iconSvg('fire')}${zone.surgeName.toUpperCase()}</span>
+          <span class="risk-tag ${surge.phase === 'warning' ? 'risk-high' : 'risk-low'}">${surge.phase === 'warning' ? `IN ${surge.minutesLeft}M` : `~${surge.minutesLeft}M`}</span>
         </div>
-        <p class="poi-tell">Pitch camp off the shoulder to rest and tend gear.</p>
+        <p class="poi-tell">${surge.phase === 'warning' ? 'SURGE APPROACHING! Reach a Dedicated Shelter or die outside.' : zone.surgeDesc}</p>
       </div>
-      <button type="button" class="dossier-btn btn-sm" data-road-act="camp">SETUP CAMP (30m)</button>
+      <span class="muted-note">No roadside camps — seek real walls.</span>
     </div>
   `;
 
@@ -147,28 +238,52 @@ function renderCruiseDeck(el, state, banner, dispatch) {
     <div class="poi-card">
       <div>
         <div class="poi-head">
-          <span class="poi-title">${iconSvg('wrench')}SCAVENGE AREA</span>
+          <span class="poi-title">${iconSvg('wrench')}SCAVENGE SHOULDER</span>
           <span class="risk-tag">35M</span>
         </div>
-        <p class="poi-tell">Comb nearby wrecks and ditches for supplies or salvage.</p>
+        <p class="poi-tell">Comb roadside wrecks and ditches for supplies or salvage.</p>
       </div>
       <button type="button" class="dossier-btn btn-sm" data-road-act="scavenge">SCAVENGE (35m)</button>
     </div>
   `;
 
+  const rolledIds = state.world.rolledRoutes?.length ? state.world.rolledRoutes : ['main_highway', 'backroad_detour', 'city_streets'];
+  const routesHtml = rolledIds.map((rid) => {
+    const r = ROUTES[rid] || ROUTES.main_highway;
+    const mins = Math.max(15, Math.round(CONFIG.MINS_PER_TRAVEL * (r.timeMult || 1)));
+    const fuelNeed = veh.maxFuel > 0 ? Math.max(1, Math.round(veh.fuelPerArea * (r.fuelMult || 1))) : 0;
+    const offroadOk = !r.requiresOffroad || OFFROAD_VEHICLES.has(veh.id);
+    const hasFuel = veh.maxFuel <= 0 || state.vehicle.fuel >= fuelNeed;
+    const ok = offroadOk && !state.vehicle.broken && hasFuel;
+    const costLabel = veh.maxFuel <= 0 ? `${mins}m · -${veh.pedalCh1PerArea} STAM` : `${mins}m · -${fuelNeed} FUEL`;
+    return `
+      <div class="poi-card">
+        <div>
+          <div class="poi-head">
+            <span class="poi-title">${iconSvg('road')}${r.name.toUpperCase()}</span>
+            <span class="risk-tag">${costLabel}</span>
+          </div>
+          <p class="poi-tell">${r.desc}</p>
+        </div>
+        <button type="button" class="dossier-btn btn-sm ${ok ? 'btn-primary' : ''}" data-route-drive="${r.id}" ${ok ? '' : 'disabled'}>
+          ${!offroadOk ? 'NEEDS OFF-ROAD RIG' : !hasFuel ? 'LOW FUEL' : state.vehicle.broken ? 'RIG BROKEN' : `TAKE ${r.name.toUpperCase()}`}
+        </button>
+      </div>
+    `;
+  }).join('');
+
   el.innerHTML = `
     <div class="col-header">
-      <span>Road Radar</span>
+      <span>Road Radar · ${zone.name}</span>
     </div>
     <div class="deck-wrap">
       <div class="deck-scroll">
         ${banner}
         <div class="poi-grid">
           <div class="poi-col">${poisHtml}</div>
-          <div class="poi-col"></div>
-          <div class="poi-col">${driveCardHtml}${campCardHtml}${scavengeCardHtml}</div>
+          <div class="poi-col">${surgeCardHtml}${scavengeCardHtml}</div>
+          <div class="poi-col">${routesHtml}</div>
         </div>
-        ${!canDrive ? `<div class="inline-msg">Rig cannot drive (check fuel or status in RIG modal, or abandon to On Foot).</div>` : ''}
       </div>
     </div>
   `;
@@ -176,10 +291,10 @@ function renderCruiseDeck(el, state, banner, dispatch) {
   el.querySelectorAll('[data-pull]').forEach((btn) => {
     btn.addEventListener('click', () => dispatch({ type: 'pullOver', index: Number(btn.dataset.pull) }));
   });
-  el.querySelector('[data-road-act="camp"]')?.addEventListener('click', () => dispatch({ type: 'campRoad' }));
   el.querySelector('[data-road-act="scavenge"]')?.addEventListener('click', () => dispatch({ type: 'scavengeRoad' }));
-  el.querySelector('[data-drive="forward"]')?.addEventListener('click', () => dispatch({ type: 'driveForward', landmark: false }));
-  el.querySelector('[data-drive="landmark"]')?.addEventListener('click', () => dispatch({ type: 'driveForward', landmark: true }));
+  el.querySelectorAll('[data-route-drive]').forEach((btn) => {
+    btn.addEventListener('click', () => dispatch({ type: 'driveForward', routeId: btn.dataset.routeDrive }));
+  });
 }
 
 function renderStopDeck(el, state, uiState, banner, dispatch) {
@@ -187,38 +302,43 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
   if (!stop) return;
 
   const actions = stop.actions || [];
-  const sub = uiState.stopSubView || (actions.includes('barter') ? 'barter' : 'info');
+  const defaultSub = stop.isDedicatedShelter ? 'shelter' : (actions.includes('barter') ? 'barter' : 'info');
+  const sub = uiState.stopSubView || defaultSub;
 
   let bodyHtml = `<p class="poi-tell">${stop.tell}</p>`;
 
-  if (sub === 'barter' && actions.includes('barter')) {
+  if (sub === 'shelter' && stop.isDedicatedShelter && state.shelter) {
+    bodyHtml = renderShelterSubview(state, stop);
+  } else if (sub === 'barter' && actions.includes('barter')) {
     bodyHtml = renderBarterSubview(state, stop, uiState);
   } else if (sub === 'services' && actions.includes('services')) {
     bodyHtml = `
       <div class="subview-box">
-        <div class="muted-note">Stop facilities and convoy recruits:</div>
+        <div class="muted-note">Stop facilities:</div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
-          <button type="button" class="dossier-btn btn-sm" data-svc="wash">LATRINE &amp; WASH (20m · -BLADDER / +HYGIENE)</button>
-          <button type="button" class="dossier-btn btn-sm" data-svc="warmth">STOVE / SHADE (20m · -TEMP STRESS)</button>
-          ${stop.hasAllyHire ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-svc="hire_ally" ${stop.allyHired ? 'disabled' : ''}>${stop.allyHired ? 'OUTRIDER HIRED' : 'HIRE OUTRIDER (BARTER / 10 REP)'}</button>` : ''}
+          <button type="button" class="dossier-btn btn-sm" data-svc="warmth">WARMTH &amp; REST (20m · -STRESS)</button>
         </div>
       </div>
     `;
   }
 
+  const shelterBadge = stop.isDedicatedShelter
+    ? `<span class="badge-tier is-evolved">${stop.hasGarage ? 'SHELTER + GARAGE' : 'SHELTER (NO GARAGE)'}</span>`
+    : `<span class="risk-tag risk-${stop.risk}">${stop.risk} RISK · EXPOSED</span>`;
+
   el.innerHTML = `
     <div class="col-header">
       <span>${stop.title}</span>
-      <span class="risk-tag risk-${stop.risk}">${stop.risk} RISK</span>
+      ${shelterBadge}
     </div>
     <div class="deck-wrap">
       <div class="deck-scroll">
         ${banner}
         <div class="stop-action-bar">
+          ${stop.isDedicatedShelter ? `<button type="button" class="dossier-btn btn-sm ${sub === 'shelter' ? 'btn-primary' : ''}" data-sub="shelter">SHELTER &amp; TRAVELLERS</button>` : ''}
           ${actions.includes('barter') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'barter' ? 'btn-primary' : ''}" data-sub="barter">BARTER</button>` : ''}
           ${actions.includes('scavenge') ? `<button type="button" class="dossier-btn btn-sm" data-stop-act="scavenge" ${stop.scavenged ? 'disabled' : ''}>${stop.scavenged ? 'SCAVENGED' : 'SCAVENGE (20m)'}</button>` : ''}
           ${actions.includes('services') ? `<button type="button" class="dossier-btn btn-sm ${sub === 'services' ? 'btn-primary' : ''}" data-sub="services">SERVICES</button>` : ''}
-          ${actions.includes('rest') ? (stop.rested ? `<button type="button" class="dossier-btn btn-sm" disabled>RESTED</button>` : `<button type="button" class="dossier-btn btn-sm" data-stop-rest="1">REST 1h</button><button type="button" class="dossier-btn btn-sm" data-stop-rest="3">REST 3h</button><button type="button" class="dossier-btn btn-sm" data-stop-rest="7">REST 7h</button>`) : ''}
           ${actions.includes('raid') && stop.defenders?.length ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-stop-act="raid" ${stop.raided ? 'disabled' : ''}>${stop.raided ? 'CLEARED' : 'RAID'}</button>` : ''}
         </div>
         ${bodyHtml}
@@ -233,9 +353,27 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
     b.addEventListener('click', () => dispatch({ type: 'setStopSubView', sub: b.dataset.sub }));
   });
   el.querySelector('[data-stop-act="scavenge"]')?.addEventListener('click', () => dispatch({ type: 'scavenge' }));
-  el.querySelectorAll('[data-stop-rest]').forEach((b) => b.addEventListener('click', () => dispatch({ type: 'restStop', hours: Number(b.dataset.stopRest) })));
   el.querySelector('[data-stop-act="raid"]')?.addEventListener('click', () => dispatch({ type: 'startRaid' }));
   el.querySelector('[data-stop-act="leave"]')?.addEventListener('click', () => dispatch({ type: 'leaveStop' }));
+
+  el.querySelectorAll('[data-shelter-act]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({ type: 'shelterAction', action: b.dataset.shelterAct }));
+  });
+  el.querySelectorAll('[data-trv-buy]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({
+      type: 'shelterAction',
+      action: 'trade_traveller',
+      travellerId: b.dataset.trvId,
+      stockIndex: Number(b.dataset.trvBuy),
+    }));
+  });
+  el.querySelectorAll('[data-trv-rig]').forEach((b) => {
+    b.addEventListener('click', () => dispatch({
+      type: 'shelterAction',
+      action: 'buy_traveller_rig',
+      travellerId: b.dataset.trvRig,
+    }));
+  });
 
   el.querySelectorAll('[data-svc]').forEach((b) => {
     b.addEventListener('click', () => dispatch({ type: 'stopService', service: b.dataset.svc }));
@@ -251,11 +389,55 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
   el.querySelector('[data-action="execute-barter"]')?.addEventListener('click', () => dispatch({ type: 'executeBarter' }));
 }
 
+function renderShelterSubview(state, stop) {
+  const sh = state.shelter;
+  const surge = state.surge || { phase: 'calm', minutesLeft: 210 };
+  const garageNote = stop.hasGarage
+    ? (sh.garagePaid ? 'GARAGE BAY PAID (RIG SAFE)' : 'GARAGE AVAILABLE (UNPAID — RIG AT RISK IN SURGE)')
+    : 'NO GARAGE HERE (RIG EXPOSED OUTSIDE IF SURGE HITS)';
+
+  const travellersHtml = (sh.travellers || []).map((t) => {
+    const stockBtns = (t.stock || []).map((itemId, idx) => `
+      <button type="button" class="dossier-btn btn-sm" data-trv-id="${t.id}" data-trv-buy="${idx}">
+        ${ITEMS[itemId]?.name || itemId} (1 CARGO)
+      </button>
+    `).join('');
+    const rigVeh = t.offerVehicleId ? VEHICLES[t.offerVehicleId] : null;
+    const rigBtn = rigVeh
+      ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-trv-rig="${t.id}">TRADE 2 CARGO FOR ${rigVeh.name.toUpperCase()}</button>`
+      : '';
+    return `
+      <div class="traveller-card">
+        <div class="traveller-head"><strong>${t.name}</strong><span>${t.role}</span></div>
+        <div class="traveller-actions">${stockBtns}${rigBtn}</div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div class="subview-box shelter-hub">
+      <div class="shelter-status-row">
+        <span>CYCLE: <strong>${sh.cyclePhase.toUpperCase()}</strong></span>
+        <span>STAY: <strong>${sh.stayPaid ? 'COVERED' : 'UNPAID'}</strong></span>
+        <span>SURGE: <strong>${surge.phase === 'warning' ? `IN ${surge.minutesLeft}M` : `~${surge.minutesLeft}M`}</strong></span>
+      </div>
+      <div class="muted-note">${garageNote}</div>
+      <div class="shelter-btn-row">
+        <button type="button" class="dossier-btn btn-sm" data-shelter-act="pay_stay" ${sh.stayPaid ? 'disabled' : ''}>PAY BUNK${stop.hasGarage ? ' &amp; GARAGE' : ''} (1 CARGO)</button>
+        <button type="button" class="dossier-btn btn-sm btn-danger" data-shelter-act="defend_night" ${sh.defendedTonight ? 'disabled' : ''}>JOIN NIGHTLY RAID DEFENSE</button>
+        <button type="button" class="dossier-btn btn-sm btn-primary" data-shelter-act="pass_cycle" ${sh.stayPaid ? '' : 'disabled'}>PASS CYCLE (WAIT OUT SURGE / ROTATE TRAVELLERS)</button>
+      </div>
+      <div class="menu-box-label" style="margin-top:6px;">TRAVELLERS AT SHELTER</div>
+      <div class="travellers-list">${travellersHtml || '<div class="muted-note">No travellers this cycle.</div>'}</div>
+    </div>
+  `;
+}
+
 function renderBarterSubview(state, stop, uiState) {
   const zone = ZONES[state.world.zoneId];
   const playerItems = [
-    ...state.cargo.goBag.map((id, index) => ({ container: 'goBag', index, id, key: `goBag:${index}` })),
-    ...state.cargo.trunk.map((id, index) => ({ container: 'trunk', index, id, key: `trunk:${index}` })),
+    ...(state.cargo.goBag.items || []).map((e, index) => ({ container: 'goBag', index, id: e.id, key: `goBag:${index}` })),
+    ...(state.cargo.trunk.items || []).map((e, index) => ({ container: 'trunk', index, id: e.id, key: `trunk:${index}` })),
   ];
 
   let offerVal = 0;
@@ -478,12 +660,12 @@ function renderCheckpointDeck(el, state, uiState, banner, dispatch) {
     tabHtml = `
       <div class="subview-box">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="dossier-btn btn-sm" data-cp-act="repair">REPAIR HULL TO 100%</button>
+          <button type="button" class="dossier-btn btn-sm" data-cp-act="repair">REPAIR RIG</button>
           <button type="button" class="dossier-btn btn-sm" data-cp-act="refuel">FILL FUEL TANK</button>
         </div>
         <div class="equip-slot-label">Chassis Upgrades</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          ${VEHICLE_ORDER.filter((vid) => vid !== 'rusty_trike').map((vid) => {
+          ${VEHICLE_ORDER.filter((vid) => vid !== state.vehicle.id).map((vid) => {
             const v = VEHICLES[vid];
             const isCurrent = state.vehicle.id === vid;
             return `<button type="button" class="dossier-btn btn-sm btn-primary" data-cp-upgrade="${vid}" ${isCurrent ? 'disabled' : ''}>${isCurrent ? `OWNED: ${v.name}` : `${v.name.toUpperCase()} (${v.trunkSlots}T${v.shelter ? ' · SHELTER' : ''})`}</button>`;
@@ -547,5 +729,3 @@ function renderLogCol(state, uiState, dispatch) {
 
   renderInventoryOverlays(state, uiState, dispatch);
 }
-
-window.__FALLBACK_SILHOUETTE__ = FALLBACK_SILHOUETTE_SVG;

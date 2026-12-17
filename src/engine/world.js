@@ -3,15 +3,18 @@
  * Zero DOM dependencies.
  */
 import { CONFIG } from '../config.js';
+import { BACKGROUNDS } from '../data/backgrounds.js';
 import { OOPSIE_TABLE } from '../data/conditions.js';
+import { ENCOUNTERS } from '../data/encounters.js';
 import { ITEMS } from '../data/items.js';
+import { OFFROAD_VEHICLES, ROUTES } from '../data/routes.js';
 import { STOPS } from '../data/stops.js';
-import { VEHICLES } from '../data/vehicles.js';
+import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, LANDMARKS, ZONES, ZONE_ORDER } from '../data/zones.js';
 import { addItem, destroyVehicle, getBarterValue, openLootBox, resolveGrid } from './cargo.js';
 import { addCondition, applyTimeTick, relieveCh2, sleepRest, spendCh1 } from './channels.js';
-import { nextFloat, nextInt, pick } from './rng.js';
-import { addLog, buildAreaPois, clamp } from './state.js';
+import { nextFloat, nextInt, pick, shuffle } from './rng.js';
+import { addLog, buildAreaPois, clamp, formatClock } from './state.js';
 import { startRaid } from './raid.js';
 
 function rollOopsie(state) {
@@ -60,46 +63,121 @@ function createLandmarkStop(landmark) {
   };
 }
 
-export function canDriveForward(state) {
-  const veh = VEHICLES[state.vehicle.id];
-  if (veh.id === 'rusty_trike') {
-    return { ok: true, mode: 'pedal' };
+export function advanceSurgeClock(state, minutes) {
+  if (!state.surge) {
+    state.surge = { phase: 'calm', minutesLeft: 210, count: 0, lastResult: null };
   }
-  if (state.vehicle.fuel < veh.fuelPerArea) {
-    return { ok: false, reason: 'Out of fuel. Refuel, scavenge, or abandon to Rusty Trike.' };
+  const clock = formatClock(state.clock.totalMinutes);
+  const isNight = clock.hour >= 20 || clock.hour < 5;
+  const mult = isNight ? 1.35 : 1.0;
+  state.surge.minutesLeft -= Math.round(minutes * mult);
+
+  if (state.surge.minutesLeft <= 90 && state.surge.minutesLeft > 0) {
+    if (state.surge.phase !== 'warning') {
+      const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+      addLog(state, 'trauma', `WARNING: ${zone.surgeName} approaching (${state.surge.minutesLeft}m). Seek a Dedicated Shelter!`);
+    }
+    state.surge.phase = 'warning';
+    return { impacted: false };
   }
-  if (state.vehicle.hull <= 0) {
-    return { ok: false, reason: 'Chassis wrecked. Repair or abandon to Rusty Trike.' };
+
+  if (state.surge.minutesLeft <= 0) {
+    const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+    const stop = state.world.currentStop;
+    const inDedicatedShelter = state.mode === 'stop' && Boolean(stop?.isDedicatedShelter);
+
+    if (!inDedicatedShelter) {
+      state.gameOver = true;
+      state.gameOverReason = `Caught outside in the open by the ${zone.surgeName}.`;
+      state.surge.lastResult = {
+        zoneName: zone.name,
+        surgeName: zone.surgeName,
+        survived: false,
+        rigLost: false,
+        message: state.gameOverReason,
+      };
+      addLog(state, 'trauma', state.gameOverReason);
+      return { impacted: true, permadeath: true };
+    }
+
+    // Survived inside a Dedicated Shelter! Check vehicle exposure.
+    let rigLost = false;
+    if (state.vehicle.id !== 'on_foot') {
+      const hasPaidGarage = Boolean(stop.hasGarage && state.shelter?.garagePaid);
+      if (!hasPaidGarage) {
+        rigLost = true;
+        destroyVehicle(state, `${zone.surgeName} tore through the unsheltered lot.`);
+      }
+    }
+
+    state.surge.count += 1;
+    state.surge.phase = 'calm';
+    state.surge.minutesLeft = nextInt(state, 180, 260);
+    state.surge.lastResult = {
+      zoneName: zone.name,
+      surgeName: zone.surgeName,
+      survived: true,
+      rigLost,
+      message: rigLost
+        ? `Survived ${zone.surgeName} inside ${stop.title}, but your exposed rig was destroyed outside!`
+        : `Rode out ${zone.surgeName} safely inside ${stop.title}.`,
+    };
+    addLog(state, 'travel', state.surge.lastResult.message);
+    return { impacted: true, permadeath: false, rigLost };
   }
-  return { ok: true, mode: 'motor' };
+
+  return { impacted: false };
 }
 
-export function driveForward(state, towardLandmark = false) {
+export function canDriveForward(state, routeId = 'main_highway') {
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.on_foot;
+  const route = ROUTES[routeId] || ROUTES.main_highway;
+  if (route.requiresOffroad && !OFFROAD_VEHICLES.has(veh.id)) {
+    return { ok: false, reason: `${route.name} requires an off-road capable rig (Trail Runner, Tourer, Hauler, Freighter, or On Foot).` };
+  }
+  if (veh.maxFuel <= 0) {
+    return { ok: true, mode: 'pedal' };
+  }
+  const fuelNeed = Math.max(1, Math.round(veh.fuelPerArea * (route.fuelMult || 1)));
+  if (state.vehicle.fuel < fuelNeed) {
+    return { ok: false, reason: `Need ${fuelNeed} fuel for ${route.name}.` };
+  }
+  if (state.vehicle.broken) {
+    return { ok: false, reason: 'Rig broken down. Repair with Scrap Parts or trade at a shelter.' };
+  }
+  return { ok: true, mode: 'motor', fuelNeed };
+}
+
+export function driveForward(state, routeOrLandmark = 'main_highway') {
   if (state.gameOver || state.mode !== 'cruise') {
     return { ok: false, reason: 'Not on the open road.' };
   }
-  const check = canDriveForward(state);
+  const routeId = typeof routeOrLandmark === 'string'
+    ? routeOrLandmark
+    : (routeOrLandmark ? 'landmark' : 'main_highway');
+  const route = ROUTES[routeId] || ROUTES.main_highway;
+
+  const check = canDriveForward(state, routeId);
   if (!check.ok) return check;
 
-  const veh = VEHICLES[state.vehicle.id];
-  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.on_foot;
+  const travelMins = Math.max(15, Math.round(CONFIG.MINS_PER_TRAVEL * (route.timeMult || 1)));
 
-  if (veh.id === 'rusty_trike') {
+  if (veh.maxFuel <= 0) {
     spendCh1(state, veh.pedalCh1PerArea);
   } else {
-    state.vehicle.fuel = Math.max(0, state.vehicle.fuel - veh.fuelPerArea);
+    state.vehicle.fuel = Math.max(0, state.vehicle.fuel - check.fuelNeed);
     spendCh1(state, veh.pedalCh1PerArea);
   }
 
-  applyTimeTick(state, CONFIG.MINS_PER_TRAVEL, {
-    exposed: veh.id === 'rusty_trike',
-    noCh1Recovery: veh.id === 'rusty_trike',
+  applyTimeTick(state, travelMins, {
+    exposed: !veh.shelter,
+    noCh1Recovery: veh.maxFuel <= 0,
   });
 
-  rollOopsie(state);
-
-  if (state.vehicle.hull <= 0) {
-    destroyVehicle(state, 'Chassis gave out on rough pavement.');
+  const surgeRes = advanceSurgeClock(state, travelMins);
+  if (surgeRes.permadeath) {
+    return { ok: true, permadeath: true };
   }
 
   state.world.area += 1;
@@ -108,13 +186,13 @@ export function driveForward(state, towardLandmark = false) {
   // Landmark clue tracking
   let spawnedLandmark = false;
   if (state.world.landmarkClue && state.world.landmarkClue.zone === state.world.zoneId) {
-    const step = towardLandmark ? 1 : 1;
+    const step = routeId === 'landmark' ? 2 : 1;
     state.world.landmarkClue.areasRemaining -= step;
     if (state.world.landmarkClue.areasRemaining <= 0) {
       const lm = LANDMARKS[state.world.landmarkClue.id];
       state.world.landmarkClue = null;
       if (lm) {
-        buildAreaPois(state);
+        buildAreaPois(state, { scavengeBias: route.scavengeBias });
         state.world.pois.unshift(createLandmarkStop(lm));
         state.world.pois = state.world.pois.slice(0, 3);
         spawnedLandmark = true;
@@ -123,26 +201,193 @@ export function driveForward(state, towardLandmark = false) {
     }
   }
 
-  // Checkpoint reached at zone boundary
+  // Seamless Zone Crossover at end of zone (no forced Ironwall Gate!)
   if (state.world.area > state.world.areasPerZone) {
-    state.mode = 'checkpoint';
-    state.world.currentStop = {
-      id: CHECKPOINT.id,
-      title: CHECKPOINT.name,
-      sceneType: 'checkpoint',
-      tell: 'Concrete jersey barriers and floodlights cross the highway. Guards wave down rigs.',
-    };
-    state.world.checkpointCleared = false;
-    state.world.checkpointTab = 'market';
-    addLog(state, 'travel', `Reached ${CHECKPOINT.name} border crossing.`);
-    return { ok: true, reachedCheckpoint: true };
+    checkBackgroundEvolution(state);
+    if (!state.endlessMode && state.world.zoneIndex >= CONFIG.CAMPAIGN_ZONES - 1) {
+      return resolveCampaignFinale(state);
+    }
+    state.world.zoneIndex = (state.world.zoneIndex + 1) % ZONE_ORDER.length;
+    state.world.zoneId = ZONE_ORDER[state.world.zoneIndex];
+    state.world.area = 1;
+    state.world.landmarkClue = null;
+    const nextZone = ZONES[state.world.zoneId];
+    buildAreaPois(state, { scavengeBias: route.scavengeBias });
+    addLog(state, 'travel', `Crossed seamlessly into ${nextZone.name}.`);
+    return { ok: true, zoneChanged: true };
   }
 
+  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
   if (!spawnedLandmark) {
-    buildAreaPois(state);
-    addLog(state, 'travel', `Drove to Area ${state.world.area} (${zone.name}).`);
+    buildAreaPois(state, { scavengeBias: route.scavengeBias });
+    addLog(state, 'travel', `Took ${route.name} to Area ${state.world.area} (${zone.name}).`);
+    if (nextFloat(state) < (route.eventChance ?? 0.55)) {
+      triggerRoadEncounter(state, null, route.eventPool);
+    }
   }
   return { ok: true, reachedCheckpoint: false };
+}
+
+export function hasItemInCargo(state, itemId) {
+  return state.cargo.goBag.items.some((i) => i.id === itemId)
+    || state.cargo.trunk.items.some((i) => i.id === itemId)
+    || state.cargo.pockets.items.some((i) => i.id === itemId);
+}
+
+export function triggerRoadEncounter(state, forcedZone = null, eventPool = null) {
+  const z = forcedZone || state.world.zoneId;
+  const seen = new Set(state.world.seenEncounters || []);
+  let pool = ENCOUNTERS.filter((e) => (e.zone === z || e.zone === 'any') && !seen.has(e.id));
+  if (Array.isArray(eventPool) && eventPool.length > 0) {
+    const catMatch = pool.filter((e) => eventPool.includes(e.eventCategory) || eventPool.includes('any'));
+    if (catMatch.length > 0) pool = catMatch;
+  }
+  if (pool.length === 0) {
+    pool = ENCOUNTERS.filter((e) => e.zone === z || e.zone === 'any');
+  }
+  const chosen = pick(state, pool);
+  if (!chosen) return null;
+  if (!Array.isArray(state.world.seenEncounters)) state.world.seenEncounters = [];
+  if (!state.world.seenEncounters.includes(chosen.id)) {
+    state.world.seenEncounters.push(chosen.id);
+  }
+  state.world.activeEncounter = {
+    ...chosen,
+    resolution: null,
+  };
+  state.mode = 'encounter';
+  addLog(state, 'travel', `Encounter: ${chosen.title}.`);
+  return state.world.activeEncounter;
+}
+
+export function checkBackgroundEvolution(state) {
+  if (state.evolved) return null;
+  const curBg = BACKGROUNDS[state.backgroundId];
+  if (!curBg || !curBg.evolvesTo) return null;
+  const ready = state.encountersResolved >= CONFIG.EVOLUTION_ENCOUNTER_THRESHOLD || state.world.zoneIndex >= 1;
+  if (!ready) return null;
+
+  const nextBg = BACKGROUNDS[curBg.evolvesTo];
+  if (!nextBg) return null;
+  state.backgroundId = nextBg.id;
+  state.evolved = true;
+  state.channels.ch4 = clamp(state.channels.ch4 + 15, 0, 100);
+  addLog(state, 'travel', `EVOLVED: ${curBg.name} → ${nextBg.name}!`);
+  return nextBg;
+}
+
+export function resolveEncounterChoice(state, choiceId) {
+  const enc = state.world.activeEncounter;
+  if (state.mode !== 'encounter' || !enc) return { ok: false, reason: 'No active encounter.' };
+  if (enc.resolution) {
+    // Already resolved -> return to cruise
+    state.world.activeEncounter = null;
+    state.mode = 'cruise';
+    return { ok: true, closed: true };
+  }
+
+  const choice = enc.choices.find((c) => c.id === choiceId);
+  if (!choice) return { ok: false, reason: 'Invalid choice.' };
+  if (choice.requireItem && !hasItemInCargo(state, choice.requireItem)) {
+    return { ok: false, reason: `Requires ${ITEMS[choice.requireItem]?.name || choice.requireItem}.` };
+  }
+
+  const bg = BACKGROUNDS[state.backgroundId] || BACKGROUNDS.delivery_rider;
+  let passed = true;
+  let checkNote = '';
+
+  if (choice.skillCheck) {
+    const skillVal = bg.skills?.[choice.skillCheck.skill] || 1;
+    const roll = nextInt(state, 0, 2);
+    const total = skillVal + roll;
+    passed = total >= choice.skillCheck.dc;
+    checkNote = `[${choice.skillCheck.skill.toUpperCase()} ${total} vs DC ${choice.skillCheck.dc}]`;
+  }
+
+  const outcome = passed ? choice.onSuccess : (choice.onFail || choice.onSuccess);
+  state.encountersResolved = (state.encountersResolved || 0) + 1;
+
+  if (outcome.triggerRaid) {
+    const raidStub = {
+      id: enc.id,
+      title: outcome.triggerRaid.title || enc.title,
+      captureType: outcome.triggerRaid.captureType || 'raider_camp',
+      defenders: outcome.triggerRaid.defenders.map((d) => ({ ...d })),
+      lootPool: ['scrap_parts', 'fuel_can', 'ration_pack', 'field_bandage'],
+      raided: false,
+    };
+    state.world.activeEncounter = null;
+    addLog(state, 'combat', `${checkNote} ${outcome.text}`.trim());
+    startRaid(state, raidStub, true);
+    checkBackgroundEvolution(state);
+    return { ok: true, raidStarted: true };
+  }
+
+  // Apply costs
+  const c = outcome.costs || {};
+  if (c.fuel) state.vehicle.fuel = Math.max(0, state.vehicle.fuel - c.fuel);
+  if (c.broken) state.vehicle.broken = true;
+  if (c.stamina) spendCh1(state, c.stamina);
+  if (c.morale) state.channels.ch4 = clamp(state.channels.ch4 - c.morale, 0, 100);
+  if (c.wound) addCondition(state, c.wound, `${enc.title}: suffered ${c.wound}.`);
+
+  // Apply rewards
+  const r = outcome.rewards || {};
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.on_foot;
+  if (r.fuel && veh.maxFuel > 0) state.vehicle.fuel = Math.min(veh.maxFuel, state.vehicle.fuel + r.fuel);
+  if (r.morale) state.channels.ch4 = clamp(state.channels.ch4 + r.morale, 0, 100);
+  if (r.rep) {
+    state.reputation[r.rep.faction] = (state.reputation[r.rep.faction] || 0) + r.rep.amount;
+  }
+  if (r.items && r.items.length > 0) {
+    openLootBox(state, `${enc.title} Rewards`, r.items);
+  }
+  if (r.clue && !state.world.landmarkClue) {
+    const zone = ZONES[state.world.zoneId];
+    const lm = zone ? LANDMARKS[zone.landmarkId] : null;
+    if (lm) {
+      state.world.landmarkClue = { id: lm.id, name: lm.name, zone: lm.zone, areasRemaining: 2 };
+    }
+  }
+
+  const evolvedTo = checkBackgroundEvolution(state);
+  enc.resolution = {
+    passed,
+    checkNote,
+    text: outcome.text,
+    evolvedTo: evolvedTo ? evolvedTo.name : null,
+  };
+  addLog(state, 'travel', `${enc.title}: ${passed ? 'Resolved' : 'Complication'}.`);
+  return { ok: true, passed, evolvedTo: evolvedTo?.id || null };
+}
+
+export function closeEncounter(state) {
+  if (state.mode !== 'encounter') return { ok: false };
+  state.world.activeEncounter = null;
+  state.mode = 'cruise';
+  return { ok: true };
+}
+
+const TRAVELLER_NAMES = ['Maren', 'Kovacs', 'Sera', 'Vance', 'Nadia', 'Bram', 'Tessa', 'Orlov'];
+const TRAVELLER_ROLES = ['Scrap Runner', 'Convoy Medic', 'Parts Peddler', 'Signal Tech', 'Rig Broker'];
+
+export function generateShelterTravellers(state) {
+  const count = nextInt(state, 1, 2);
+  const pool = ['fuel_can', 'scrap_parts', 'steel_plate', 'ration_pack', 'clean_water', 'field_bandage', 'antiseptic_vial', 'painkillers', 'duct_tape'];
+  const travellers = [];
+  for (let i = 0; i < count; i++) {
+    const stock = [pick(state, pool), pick(state, pool), pick(state, pool)];
+    const offersRig = nextFloat(state) < 0.55;
+    const offerVehicleId = offersRig ? pick(state, VEHICLE_ORDER.slice(0, 6)) : null;
+    travellers.push({
+      id: `trv_${state.nextUid++}`,
+      name: pick(state, TRAVELLER_NAMES),
+      role: pick(state, TRAVELLER_ROLES),
+      stock,
+      offerVehicleId,
+    });
+  }
+  return travellers;
 }
 
 export function pullOver(state, poiIndex) {
@@ -154,18 +399,29 @@ export function pullOver(state, poiIndex) {
   state.mode = 'stop';
   state.stats.stopsVisited += 1;
 
+  if (poi.isDedicatedShelter) {
+    const clock = formatClock(state.clock.totalMinutes);
+    const isNight = clock.hour >= 20 || clock.hour < 5;
+    state.shelter = {
+      cyclePhase: isNight ? 'night' : 'day',
+      stayPaid: false,
+      garagePaid: false,
+      defendedTonight: false,
+      travellers: generateShelterTravellers(state),
+    };
+  } else {
+    state.shelter = null;
+  }
+
   // Landmark instant discovery reward when pulled over
   if (poi.isLandmark && !poi.landmarkRewarded) {
     poi.landmarkRewarded = true;
     const lm = LANDMARKS[poi.id];
     if (lm) {
-      state.credits += lm.rewardCredits;
       state.channels.ch4 = clamp(state.channels.ch4 + lm.moraleBoost, 0, 100);
       state.stats.landmarksFound += 1;
-      for (const itemId of lm.rewardItems) {
-        addItem(state, itemId, 'auto');
-      }
-      addLog(state, 'travel', `Explored ${lm.name}: +${lm.rewardCredits}cr and gear.`);
+      openLootBox(state, `${lm.name} Cache`, lm.rewardItems);
+      addLog(state, 'travel', `Explored ${lm.name} and uncovered cache.`);
     }
   } else {
     addLog(state, 'travel', `Pulled into ${poi.title}.`);
@@ -176,8 +432,110 @@ export function pullOver(state, poiIndex) {
 export function leaveStop(state) {
   if (state.mode !== 'stop') return { ok: false };
   state.world.currentStop = null;
+  state.shelter = null;
   state.mode = 'cruise';
   return { ok: true };
+}
+
+export function shelterAction(state, action, payload = {}) {
+  const stop = state.world.currentStop;
+  if (state.mode !== 'stop' || !stop?.isDedicatedShelter || !state.shelter) {
+    return { ok: false, reason: 'Not inside a Dedicated Shelter.' };
+  }
+
+  if (action === 'pay_stay') {
+    if (state.shelter.stayPaid && (!stop.hasGarage || state.shelter.garagePaid)) {
+      return { ok: false, reason: 'Stay and bay already covered.' };
+    }
+    const payGrid = state.cargo.goBag.items.length > 0 ? state.cargo.goBag : state.cargo.trunk;
+    const paidItem = payGrid.items.shift();
+    if (!paidItem) {
+      return { ok: false, reason: 'No cargo to pay with. Join Nightly Raid Defense to earn your keep!' };
+    }
+    state.shelter.stayPaid = true;
+    if (stop.hasGarage) state.shelter.garagePaid = true;
+    addLog(state, 'trade', `Paid ${ITEMS[paidItem.id]?.name || 'cargo'} for bunk${stop.hasGarage ? ' & garage bay' : ''}.`);
+    return { ok: true };
+  }
+
+  if (action === 'defend_night') {
+    if (state.shelter.defendedTonight) {
+      return { ok: false, reason: 'Already stood watch this cycle.' };
+    }
+    state.shelter.defendedTonight = true;
+    state.shelter.stayPaid = true;
+    if (stop.hasGarage) state.shelter.garagePaid = true;
+    const defenseStub = {
+      id: `${stop.id}_defense`,
+      title: `${stop.title} Night Watch`,
+      captureType: 'city_jail',
+      defenders: [
+        { name: 'Night Stalker', hp: 42, atk: 10 },
+        { name: 'Fence Cutter', hp: 38, atk: 9 },
+      ],
+      lootPool: ['scrap_parts', 'fuel_can', 'ration_pack', 'field_bandage'],
+      raided: false,
+    };
+    addLog(state, 'combat', `Joined ${stop.title} Nightly Raid Defense!`);
+    startRaid(state, defenseStub, false);
+    return { ok: true, raidStarted: true };
+  }
+
+  if (action === 'pass_cycle') {
+    if (!state.shelter.stayPaid) {
+      return { ok: false, reason: 'Pay 1 cargo item or join Nightly Raid Defense before staying the cycle.' };
+    }
+    const mins = 240;
+    applyTimeTick(state, mins, { sheltered: true, warmed: true });
+    state.channels.ch1.current = clamp(state.channels.ch1.current + 35, 0, state.channels.ch1.baseMax);
+    state.channels.ch4 = clamp(state.channels.ch4 + 8, 0, 100);
+    const surgeRes = advanceSurgeClock(state, mins);
+    const clock = formatClock(state.clock.totalMinutes);
+    const isNight = clock.hour >= 20 || clock.hour < 5;
+    state.shelter.cyclePhase = isNight ? 'night' : 'day';
+    state.shelter.stayPaid = false;
+    state.shelter.garagePaid = false;
+    state.shelter.defendedTonight = false;
+    state.shelter.travellers = generateShelterTravellers(state);
+    addLog(state, 'travel', `Passed ${isNight ? 'into night' : 'until dawn'} at ${stop.title}. Fresh travellers arrived.`);
+    return { ok: true, surgeRes };
+  }
+
+  if (action === 'trade_traveller') {
+    const trv = state.shelter.travellers.find((t) => t.id === payload.travellerId);
+    const itemId = trv?.stock?.[payload.stockIndex];
+    if (!trv || !itemId || !ITEMS[itemId]) return { ok: false, reason: 'Item no longer available.' };
+    const payGrid = state.cargo.goBag.items.length > 0 ? state.cargo.goBag : state.cargo.trunk;
+    if (payGrid.items.length === 0) return { ok: false, reason: 'Need 1 cargo item to trade.' };
+    const paid = payGrid.items.shift();
+    trv.stock.splice(payload.stockIndex, 1);
+    const added = addItem(state, itemId, 'auto');
+    if (!added.ok) openLootBox(state, `${trv.name}'s Trade`, [itemId]);
+    addLog(state, 'trade', `Traded ${ITEMS[paid.id]?.name || 'cargo'} to ${trv.name} for ${ITEMS[itemId].name}.`);
+    return { ok: true };
+  }
+
+  if (action === 'buy_traveller_rig') {
+    const trv = state.shelter.travellers.find((t) => t.id === payload.travellerId);
+    const veh = trv?.offerVehicleId ? VEHICLES[trv.offerVehicleId] : null;
+    if (!trv || !veh) return { ok: false, reason: 'No rig offered.' };
+    const payGrid = state.cargo.goBag.items.length >= 2
+      ? state.cargo.goBag
+      : state.cargo.trunk.items.length >= 2
+        ? state.cargo.trunk
+        : null;
+    if (!payGrid) return { ok: false, reason: 'Need 2 cargo items in one pack/trunk to trade for a rig.' };
+    payGrid.items.splice(0, 2);
+    state.vehicle = { id: veh.id, fuel: Math.round(veh.maxFuel * 0.65), broken: false };
+    const oldTrunk = [...state.cargo.trunk.items];
+    state.cargo.trunk = { cols: veh.trunkCols, rows: veh.trunkRows, items: [] };
+    for (const entry of oldTrunk) addItem(state, entry.id, 'trunk');
+    trv.offerVehicleId = null;
+    addLog(state, 'trade', `Acquired ${veh.name} from ${trv.name}!`);
+    return { ok: true };
+  }
+
+  return { ok: false, reason: 'Unknown shelter action.' };
 }
 
 export function scavengeStop(state) {
@@ -187,7 +545,8 @@ export function scavengeStop(state) {
 
   spendCh1(state, 10);
   applyTimeTick(state, CONFIG.MINS_PER_STOP_ACTION, { exposed: true });
-  rollOopsie(state);
+  const surgeRes = advanceSurgeClock(state, CONFIG.MINS_PER_STOP_ACTION);
+  if (surgeRes.permadeath) return { ok: true, permadeath: true };
   stop.scavenged = true;
 
   const foundIds = [];
@@ -263,45 +622,22 @@ export function useStopService(state, serviceType) {
   return { ok: false, reason: 'Service unavailable.' };
 }
 
-export function campOnRoad(state) {
-  if (state.mode !== 'cruise') return { ok: false, reason: 'Can only set up camp on the road.' };
-  applyTimeTick(state, 30, { sheltered: true });
-  state.mode = 'stop';
-  state.world.currentStop = {
-    id: 'roadside_camp',
-    zone: state.world.zoneId,
-    title: 'Roadside Camp',
-    sceneType: 'camp',
-    icon: 'camp',
-    risk: 'low',
-    tell: 'Tarp rigged off the shoulder. Safe enough to rest or tend gear.',
-    actions: ['rest'],
-    traderStock: [],
-    lootPool: [],
-    defenders: [],
-    scavenged: true,
-    raided: true,
-    rested: false,
-    isLandmark: false,
-  };
-  addLog(state, 'travel', 'Set up camp off the shoulder (30m).');
-  return { ok: true };
-}
-
 export function scavengeArea(state) {
   if (state.mode !== 'cruise') return { ok: false, reason: 'Can only scavenge on the road.' };
   spendCh1(state, 12);
   applyTimeTick(state, 35, { exposed: true });
+  const surgeRes = advanceSurgeClock(state, 35);
+  if (surgeRes.permadeath) return { ok: true, permadeath: true };
 
-  // Chance to find a Rusty Trike when stranded on foot
+  // Chance to find a Tuk-Tuk when stranded on foot
   if (state.vehicle.id === 'on_foot' && nextFloat(state) < 0.28) {
-    const trike = VEHICLES.rusty_trike;
+    const trike = VEHICLES.flatbed_tuktuk;
     state.vehicle = {
       id: trike.id,
       fuel: 0,
-      hull: trike.maxHull,
+      broken: false,
     };
-    addLog(state, 'travel', 'Scavenged a working Rusty Trike off the shoulder!');
+    addLog(state, 'travel', 'Scavenged a working Flatbed Tuk-Tuk off the shoulder!');
     return { ok: true, foundVehicle: trike.name };
   }
 
@@ -426,22 +762,20 @@ export function checkpointAction(state, action, payload = {}) {
   }
 
   if (action === 'repair') {
-    const veh = VEHICLES[state.vehicle.id];
-    const missing = veh.maxHull - state.vehicle.hull;
-    if (missing <= 0) return { ok: false, reason: 'Hull already at 100%.' };
-    const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
-    if (!bartered) return { ok: false, reason: 'Need 1 cargo item to barter for hull repair.' };
-    state.vehicle.hull = veh.maxHull;
-    addLog(state, 'travel', `Garage welded hull to 100% (bartered ${ITEMS[bartered]?.name || 'cargo'}).`);
+    if (state.vehicle.id === 'on_foot' || !state.vehicle.broken) return { ok: false, reason: 'Rig already operational.' };
+    const bartered = state.cargo.goBag.items.shift()?.id || state.cargo.trunk.items.shift()?.id;
+    if (!bartered) return { ok: false, reason: 'Need 1 cargo item to barter for rig repair.' };
+    state.vehicle.broken = false;
+    addLog(state, 'travel', `Garage restored rig to running order (bartered ${ITEMS[bartered]?.name || 'cargo'}).`);
     return { ok: true };
   }
 
   if (action === 'refuel') {
     const veh = VEHICLES[state.vehicle.id];
-    if (veh.maxFuel <= 0) return { ok: false, reason: 'Trike has no tank.' };
+    if (veh.maxFuel <= 0) return { ok: false, reason: 'No fuel tank on this rig.' };
     const missing = veh.maxFuel - state.vehicle.fuel;
     if (missing <= 0) return { ok: false, reason: 'Tank full.' };
-    const bartered = state.cargo.goBag.shift() || state.cargo.trunk.shift();
+    const bartered = state.cargo.goBag.items.shift()?.id || state.cargo.trunk.items.shift()?.id;
     if (!bartered) return { ok: false, reason: 'Need 1 cargo item to barter for fuel.' };
     state.vehicle.fuel = veh.maxFuel;
     addLog(state, 'travel', `Topped up tank (bartered ${ITEMS[bartered]?.name || 'cargo'}).`);
@@ -457,8 +791,17 @@ export function checkpointAction(state, action, payload = {}) {
     state.vehicle = {
       id: target.id,
       fuel: target.maxFuel,
-      hull: target.maxHull,
+      broken: false,
     };
+    const oldItems = [...state.cargo.trunk.items];
+    state.cargo.trunk = {
+      cols: target.trunkCols,
+      rows: target.trunkRows,
+      items: [],
+    };
+    for (const entry of oldItems) {
+      addItem(state, entry.id, 'trunk');
+    }
     addLog(state, 'trade', `Upgraded rig to ${target.name}.`);
     return { ok: true };
   }
@@ -477,13 +820,20 @@ export function checkpointAction(state, action, payload = {}) {
   }
 
   if (action === 'depart_gate') {
+    state.reputation.checkpoint_union = (state.reputation.checkpoint_union || 0) + 6;
+    checkBackgroundEvolution(state);
+
+    // Campaign Finale after clearing Zone 3 (Dustbowl) unless in Endless Mode
+    if (!state.endlessMode && state.world.zoneIndex >= CONFIG.CAMPAIGN_ZONES - 1) {
+      return resolveCampaignFinale(state);
+    }
+
     state.world.zoneIndex = (state.world.zoneIndex + 1) % ZONE_ORDER.length;
     state.world.zoneId = ZONE_ORDER[state.world.zoneIndex];
     state.world.area = 1;
     state.world.currentStop = null;
     state.world.landmarkClue = null;
     state.world.checkpointCleared = false;
-    state.reputation.checkpoint_union = (state.reputation.checkpoint_union || 0) + 6;
     state.mode = 'cruise';
     buildAreaPois(state);
     const nextZone = ZONES[state.world.zoneId];
@@ -492,4 +842,56 @@ export function checkpointAction(state, action, payload = {}) {
   }
 
   return { ok: false, reason: 'Unknown checkpoint action.' };
+}
+
+export function resolveCampaignFinale(state) {
+  const bg = BACKGROUNDS[state.backgroundId] || BACKGROUNDS.delivery_rider;
+  const totalRep = Object.values(state.reputation || {}).reduce((s, v) => s + (v || 0), 0);
+  const veh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+
+  let title = 'Beyond the Dustline';
+  let epilogue = `You roll past the final Ironwall barrier in your ${veh.name}, leaving Permafrost, the Spore Overgrowth, and the Dustbowl in the rearview mirror.`;
+
+  if (bg.id === 'enforcer') {
+    title = 'Line Held, Road Secured';
+    epilogue = `Word of the ${bg.name} travels ahead of your headlights. Gate Union outposts open their barriers without a word as you escort a full convoy toward the coastal settlements.`;
+  } else if (bg.id === 'operative') {
+    title = 'Ghost of the Highway';
+    epilogue = `With blackout precision and ${state.stats.raidsWon} cleared hostiles behind you, you deliver the encrypted relay logs to the coastal command post before dawn.`;
+  } else if (bg.id === 'whiteout') {
+    title = 'Master of the Three Biomes';
+    epilogue = `Blizzard, spore-fog, and alkali storm alike failed to slow your stride. You chart a permanent safe corridor through all three zones for future runners.`;
+  }
+
+  const rank = totalRep >= 35 ? 'LEGENDARY RUNNER' : totalRep >= 15 ? 'SEASONED SURVIVOR' : 'LONE DRIFTER';
+  state.campaignEnded = true;
+  state.mode = 'ending';
+  state.ending = {
+    title,
+    rank,
+    backgroundName: bg.name,
+    vehicleName: veh.name,
+    miles: state.world.miles,
+    encounters: state.encountersResolved || 0,
+    raidsWon: state.stats.raidsWon || 0,
+    epilogue,
+  };
+  addLog(state, 'travel', `Campaign Complete: ${title} (${rank}).`);
+  return { ok: true, ended: true };
+}
+
+export function enableEndlessMode(state) {
+  state.endlessMode = true;
+  state.campaignEnded = false;
+  state.ending = null;
+  state.world.zoneIndex = 0;
+  state.world.zoneId = ZONE_ORDER[0];
+  state.world.area = 1;
+  state.world.currentStop = null;
+  state.world.landmarkClue = null;
+  state.world.checkpointCleared = false;
+  state.mode = 'cruise';
+  buildAreaPois(state);
+  addLog(state, 'travel', 'Entered Endless Road Mode — loop continues.');
+  return { ok: true };
 }

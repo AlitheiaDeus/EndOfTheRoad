@@ -162,8 +162,7 @@ export function getStatusInstruments(state) {
   const ch4Val = Math.round(state.channels.ch4);
   const hygVal = Math.round(state.channels.hygiene);
 
-  const vehDef = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
-  const hullPct = Math.round((state.vehicle.hull / vehDef.maxHull) * 100);
+  const vehDef = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
 
   return [
     {
@@ -224,9 +223,9 @@ export function getStatusInstruments(state) {
     {
       key: 'vehicle',
       icon: 'truck',
-      value: state.vehicle.id === 'on_foot' ? 'FOOT' : (state.vehicle.hull > 0 ? 'OK' : 'BRKN'),
-      tone: state.vehicle.id === 'on_foot' ? 'tone-warn' : (state.vehicle.hull > 0 ? 'tone-ok' : 'tone-crit'),
-      title: `${vehDef.name} · ${state.vehicle.id === 'on_foot' ? 'On Foot' : (state.vehicle.hull > 0 ? 'Operational' : 'Broken')}`,
+      value: state.vehicle.id === 'on_foot' ? 'FOOT' : (!state.vehicle.broken ? 'OK' : 'BRKN'),
+      tone: state.vehicle.id === 'on_foot' ? 'tone-warn' : (!state.vehicle.broken ? 'tone-ok' : 'tone-crit'),
+      title: `${vehDef.name} · ${state.vehicle.id === 'on_foot' ? 'On Foot' : (!state.vehicle.broken ? 'Operational' : 'Broken')}`,
       lines: [
         vehDef.maxFuel > 0 ? `Fuel: ${state.vehicle.fuel}/${vehDef.maxFuel}` : 'Pedal powered (uses Stamina)',
         vehDef.shelter ? 'Enclosed Shelter: safe road sleep' : 'Exposed chassis: rough sleep risk',

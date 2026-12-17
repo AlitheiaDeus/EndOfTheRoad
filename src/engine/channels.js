@@ -3,6 +3,7 @@
  * Zero DOM dependencies.
  */
 import { CONFIG } from '../config.js';
+import { BACKGROUNDS } from '../data/backgrounds.js';
 import { CONDITIONS, EXPOSURE_TABLE } from '../data/conditions.js';
 import { ITEMS } from '../data/items.js';
 import { VEHICLES } from '../data/vehicles.js';
@@ -41,23 +42,17 @@ export function recomputeCh2Total(state) {
 }
 
 export function getProtectionStats(state) {
-  const outfit = state.equip.outfit ? ITEMS[state.equip.outfit] : null;
-  const mask = state.equip.mask ? ITEMS[state.equip.mask] : null;
-  const equippedWeapons = [state.equip.weapon, state.equip.sidearm, state.equip.melee]
-    .map((id) => (id ? ITEMS[id] : null))
-    .filter(Boolean)
-    .sort((a, b) => (b.damage || 0) - (a.damage || 0));
-  const weapon = equippedWeapons[0] || null;
-  const tool = state.equip.tool ? ITEMS[state.equip.tool] : null;
-  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const bg = BACKGROUNDS[state.backgroundId] || BACKGROUNDS.delivery_rider;
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+  const hasRespirator = state.cargo.goBag.items.some((i) => i.id === 'respirator_mask')
+    || state.cargo.trunk.items.some((i) => i.id === 'respirator_mask')
+    || state.cargo.pockets.items.some((i) => i.id === 'respirator_mask');
 
-  const coldProt = clamp((outfit?.coldProt || 0) + (vehicle.weatherMitigation || 0) * 0.45, 0, 0.92);
-  const heatProt = clamp((outfit?.heatProt || 0) + (vehicle.weatherMitigation || 0) * 0.35, 0, 0.92);
-  const sporeProt = clamp((outfit?.sporeProt || 0) + (mask?.sporeProt || 0), 0, 0.95);
-  const armor = (outfit?.armor || 0);
-  const concealment = Boolean(mask?.concealment);
-  const hasTarp = state.equip.tool === 'canvas_tarp'
-    || state.cargo.goBag.items.some((i) => i.id === 'canvas_tarp')
+  const coldProt = clamp((bg.coldProt || 0) + (vehicle.weatherMitigation || 0) * 0.45, 0, 0.95);
+  const heatProt = clamp((bg.heatProt || 0) + (vehicle.weatherMitigation || 0) * 0.35, 0, 0.95);
+  const sporeProt = clamp((bg.sporeProt || 0) + (hasRespirator ? 0.55 : 0), 0, 0.98);
+  const armor = bg.armor || 0;
+  const hasTarp = state.cargo.goBag.items.some((i) => i.id === 'canvas_tarp')
     || state.cargo.trunk.items.some((i) => i.id === 'canvas_tarp');
 
   return {
@@ -65,11 +60,11 @@ export function getProtectionStats(state) {
     heatProt,
     sporeProt,
     armor,
-    concealment,
+    concealment: state.backgroundId === 'operative',
     hasTarp,
-    weaponDamage: weapon?.damage || 8,
-    weaponCh1Cost: weapon?.ch1Cost || 7,
-    toolId: tool?.id || null,
+    weaponDamage: bg.weaponDamage || 14,
+    weaponCh1Cost: bg.weaponCh1Cost || 6,
+    toolId: null,
   };
 }
 
@@ -186,7 +181,7 @@ export function applyTimeTick(state, minutes, context = {}) {
   const ch2 = state.channels.ch2;
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
   const prot = getProtectionStats(state);
-  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
 
   // Stimulant timer decay
   if (ch1.stimMinutes > 0) {
@@ -302,7 +297,7 @@ export function applyTimeTick(state, minutes, context = {}) {
  * 'rough' gives partial ceiling recovery, drains morale, spikes temp stress, and rolls Exposure Table.
  */
 export function sleepRest(state, mode = 'rough', hours = 7) {
-  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const vehicle = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
   const effectiveMode = mode === 'camper' && !vehicle.shelter ? 'rough' : mode;
   const ch1 = state.channels.ch1;
   const safeHours = clamp(Number(hours) || 7, 1, 12);

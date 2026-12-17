@@ -102,6 +102,9 @@ export function renderGridContainer(containerRef, grid) {
       entry.folded ? 'FOLDED' : '',
       entry.contents?.items?.length ? `${entry.contents.items.length}` : '',
     ].filter(Boolean).join('·');
+    const iconHtml = it?.pngIcon
+      ? `<img class="inv-item-img" src="${it.pngIcon}" alt="">`
+      : '';
     return `
       <div class="inv-item ${entry.folded ? 'is-folded' : ''}"
            style="grid-column:${entry.x + 1} / span ${entry.w};grid-row:${entry.y + 1} / span ${entry.h};"
@@ -109,6 +112,7 @@ export function renderGridContainer(containerRef, grid) {
            data-w="${entry.w}"
            data-h="${entry.h}"
            title="${tip}">
+        ${iconHtml}
         <span class="inv-item-name">${name}</span>
         <span class="inv-item-meta">${entry.w}×${entry.h}${badges ? ` · ${badges}` : ''}</span>
       </div>

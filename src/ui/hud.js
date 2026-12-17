@@ -44,7 +44,7 @@ function positionPortal(portal, rect) {
 
 export function renderHud(state) {
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-  const vehDef = VEHICLES[state.vehicle.id] || VEHICLES.rusty_trike;
+  const vehDef = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
   const clock = formatClock(state.clock.totalMinutes);
   const prot = getProtectionStats(state);
 
@@ -60,18 +60,22 @@ export function renderHud(state) {
     areaEl.textContent = `AREA ${a} / ${tot}`;
   }
 
-  const milesEl = document.getElementById('hud-miles');
-  if (milesEl) milesEl.textContent = `MILE ${state.world.miles}`;
-
   const clockEl = document.getElementById('hud-clock');
   if (clockEl) clockEl.textContent = clock.label.toUpperCase();
 
   const lmEl = document.getElementById('hud-landmark-tracker');
   if (lmEl) {
+    const surge = state.surge;
     const clue = state.world.landmarkClue;
-    lmEl.textContent = clue
-      ? `TARGET: ${clue.name.toUpperCase()} · ${clue.areasRemaining} AREA${clue.areasRemaining === 1 ? '' : 'S'} AHEAD`
-      : '';
+    if (surge && surge.phase === 'warning') {
+      lmEl.textContent = `${zone.surgeName.toUpperCase()} IN ${surge.minutesLeft}M · SEEK SHELTER`;
+      lmEl.style.color = '#e06452';
+    } else {
+      lmEl.style.color = '';
+      lmEl.textContent = clue
+        ? `TARGET: ${clue.name.toUpperCase()} · ${clue.areasRemaining} AREA${clue.areasRemaining === 1 ? '' : 'S'} AHEAD`
+        : `${zone.surgeName.toUpperCase()} ~${surge?.minutesLeft ?? 210}M`;
+    }
   }
 
   const rigEl = document.getElementById('hud-vehicle-readout');

@@ -14,7 +14,7 @@ function assertFiniteState(state, context) {
   assert.ok(Number.isFinite(state.channels.ch4), `${context}: ch4 finite`);
   assert.ok(Number.isFinite(state.channels.hygiene), `${context}: hygiene finite`);
   assert.ok(Number.isFinite(state.vehicle.fuel), `${context}: fuel finite`);
-  assert.ok(Number.isFinite(state.vehicle.hull), `${context}: hull finite`);
+  assert.equal(typeof state.vehicle.broken, 'boolean', `${context}: vehicle.broken boolean`);
   assert.ok(Array.isArray(state.channels.ch3), `${context}: ch3 array`);
 }
 
@@ -28,41 +28,52 @@ function assertFiniteState(state, context) {
   console.log('PASS 1: Initial state boot');
 }
 
-// 2. Driving across 22+ areas cycles through all 3 zones and hits Checkpoint
+// 2. Driving across 22+ areas cycles seamlessly through all 3 zones
 {
-  const state = ENGINE.createInitialState(101);
+  const state = ENGINE.createInitialState(101, 'delivery_rider', true);
   const visitedZones = new Set([state.world.zoneId]);
-  let checkpointHits = 0;
+  let zoneChanges = 0;
   let areasDriven = 0;
 
   for (let step = 0; step < 25; step++) {
-    // Keep fuel/hull topped up for traversal check
+    // Keep fuel topped up, rig operational, and surge held back for traversal check
     if (state.vehicle.fuel < 25) state.vehicle.fuel = 100;
-    if (state.vehicle.hull < 25) state.vehicle.hull = 100;
-    state.credits = 200;
+    state.vehicle.broken = false;
+    state.surge.minutesLeft = 210;
+    state.surge.phase = 'calm';
 
-    const res = ENGINE.driveForward(state);
+    const res = ENGINE.driveForward(state, 'main_highway');
     assert.ok(res.ok, `driveForward step ${step} ok: ${res.reason || state.gameOverReason}`);
     areasDriven += 1;
     assertFiniteState(state, `drive step ${step}`);
+    visitedZones.add(state.world.zoneId);
+    if (res.zoneChanged) zoneChanges += 1;
 
-    if (state.mode === 'checkpoint') {
-      checkpointHits += 1;
-      ENGINE.addItem(state, 'transit_permit', 'goBag');
-      assert.ok(ENGINE.enterCheckpoint(state, 'permit').ok, 'checkpoint clearance');
-      ENGINE.checkpointAction(state, 'clinic');
-      ENGINE.checkpointAction(state, 'inn');
-      assert.ok(ENGINE.checkpointAction(state, 'depart_gate').ok, 'depart checkpoint');
-      visitedZones.add(state.world.zoneId);
+    if (state.mode === 'encounter') {
+      const choice = state.world.activeEncounter.choices.find(
+        (c) => !c.requireItem || ENGINE.hasItemInCargo(state, c.requireItem)
+      );
+      ENGINE.resolveEncounterChoice(state, choice.id);
+      if (state.mode === 'raid') {
+        let guard = 0;
+        while (state.mode === 'raid' && guard++ < 30) {
+          const r = ENGINE.raidTurn(state, 'attack');
+          if (!r.ok) ENGINE.raidTurn(state, 'flee');
+        }
+      } else if (state.mode === 'encounter') {
+        ENGINE.closeEncounter(state);
+      }
+      if (state.mode === 'capture') ENGINE.resolveCapture(state);
+      ENGINE.closeLootBox(state);
     }
   }
 
   assert.ok(areasDriven >= 20, `drove ${areasDriven} areas`);
-  assert.ok(checkpointHits >= 2, `hit checkpoint ${checkpointHits} times`);
+  assert.ok(zoneChanges >= 2, `crossed zones seamlessly ${zoneChanges} times`);
   for (const z of ZONE_ORDER) {
     assert.ok(visitedZones.has(z), `visited zone ${z}`);
   }
-  console.log('PASS 2: Zone cycling & Gated Checkpoint traversal');
+  console.log('PASS 2: Seamless Zone cycling & 3-Route traversal');
 }
 
 // 3. CH1 spring vs damped recovery, ceiling decay, and sleep restoration
@@ -144,7 +155,7 @@ function assertFiniteState(state, context) {
   assert.equal(state.vehicle.id, 'on_foot');
   assert.equal(state.cargo.trunk.items.length, 0, 'trunk wiped');
   assert.deepEqual(state.cargo.goBag.items.map((i) => i.id), bagBefore, 'goBag preserved intact');
-  assert.equal(state.vehicle.hull, 0);
+  assert.equal(state.vehicle.broken, false);
   console.log('PASS 7: Vehicle destruction loss-forward fallback');
 }
 
@@ -153,7 +164,7 @@ function assertFiniteState(state, context) {
   // Victory path
   const sWin = ENGINE.createInitialState(14);
   sWin.equip.weapon = 'sawed_shotgun';
-  const stopWin = STOPS.geothermal_outpost;
+  const stopWin = STOPS.boiler_basement;
   ENGINE.startRaid(sWin, stopWin, false);
   assert.equal(sWin.mode, 'raid');
   let guard = 0;
@@ -169,7 +180,7 @@ function assertFiniteState(state, context) {
 
   // Flee path (seeded for deterministic flee)
   const sFlee = ENGINE.createInitialState(15);
-  ENGINE.startRaid(sFlee, STOPS.snow_convoy, false);
+  ENGINE.startRaid(sFlee, STOPS.frozen_convoy, false);
   ENGINE.selectDuelTarget(sFlee, sFlee.raid.enemies[0].uid);
   let fled = false;
   for (let i = 0; i < 10 && sFlee.mode === 'raid'; i++) {
@@ -184,7 +195,7 @@ function assertFiniteState(state, context) {
 
   // Capture: City Jail
   const sJail = ENGINE.createInitialState(16);
-  ENGINE.startRaid(sJail, STOPS.geothermal_outpost, false);
+  ENGINE.startRaid(sJail, STOPS.boiler_basement, false);
   ENGINE.raidTurn(sJail, 'surrender');
   assert.equal(sJail.mode, 'capture');
   assert.equal(sJail.capture.type, 'city_jail');
@@ -193,7 +204,7 @@ function assertFiniteState(state, context) {
 
   // Capture: Raider Camp
   const sCamp = ENGINE.createInitialState(17);
-  ENGINE.startRaid(sCamp, STOPS.ice_camp, false);
+  ENGINE.startRaid(sCamp, STOPS.ration_depot, false);
   ENGINE.raidTurn(sCamp, 'surrender');
   assert.equal(sCamp.mode, 'capture');
   assert.equal(sCamp.capture.type, 'raider_camp');
@@ -289,6 +300,84 @@ function assertFiniteState(state, context) {
   assert.equal(state.lootBox, null, 'loot box discarded on close');
 
   console.log('PASS 11: Rebuilt inventory (Pockets, Foldables, Open Bag, Loot Box, Use)');
+}
+
+// 12. Story Encounters, Background Evolution & 3-Zone Campaign Finale
+{
+  const state = ENGINE.createInitialState(777, 'ex_military', false);
+  assert.equal(state.backgroundId, 'ex_military');
+  assert.equal(state.vehicle.id, 'dusty_commuter');
+  assert.equal(state.evolved, false);
+
+  // Resolve 4 story encounters to trigger evolution -> operative
+  for (let i = 0; i < 4; i++) {
+    ENGINE.triggerRoadEncounter(state, 'permafrost');
+    assert.equal(state.mode, 'encounter');
+    const c = state.world.activeEncounter.choices.find(
+      (ch) => !ch.requireItem || ENGINE.hasItemInCargo(state, ch.requireItem)
+    );
+    ENGINE.resolveEncounterChoice(state, c.id);
+    if (state.mode === 'raid') {
+      let guard = 0;
+      while (state.mode === 'raid' && guard++ < 30) {
+        const r = ENGINE.raidTurn(state, 'attack');
+        if (!r.ok) ENGINE.raidTurn(state, 'flee');
+      }
+    } else if (state.mode === 'encounter') {
+      ENGINE.closeEncounter(state);
+    }
+    if (state.mode === 'capture') ENGINE.resolveCapture(state);
+    ENGINE.closeLootBox(state);
+  }
+  assert.equal(state.evolved, true, 'Ex-Military evolved after 4 encounters');
+  assert.equal(state.backgroundId, 'operative', 'Evolved into Operative');
+
+  // Crossing Area 7 of Zone 3 seamlessly triggers Campaign Finale
+  state.world.zoneIndex = 2;
+  state.world.zoneId = 'dustbowl';
+  state.world.area = state.world.areasPerZone;
+  state.surge.minutesLeft = 210;
+  state.vehicle.fuel = 100;
+  const fin = ENGINE.driveForward(state, 'main_highway');
+  assert.ok(fin.ok && fin.ended, 'Zone 3 finale triggers seamlessly');
+  assert.equal(state.mode, 'ending');
+  assert.ok(state.ending && state.ending.title, 'Ending data populated');
+
+  // Can transition into Endless Mode
+  ENGINE.enableEndlessMode(state);
+  assert.equal(state.endlessMode, true);
+  assert.equal(state.mode, 'cruise');
+  console.log('PASS 12: Story Encounters, Background Evolution & Campaign Finale');
+}
+
+// 13. Rolling Death Permadeath Outside vs Dedicated Shelter Survival & Garage Exposure
+{
+  // Caught in the open (even inside enclosed Dusty Commuter) -> Permadeath
+  const sDead = ENGINE.createInitialState(88, 'ex_military', false);
+  sDead.surge.minutesLeft = 20;
+  ENGINE.driveForward(sDead, 'main_highway');
+  assert.equal(sDead.gameOver, true, 'Caught outside in Rolling Death causes permadeath');
+
+  // Inside Dedicated Shelter WITHOUT garage -> Player survives, rig destroyed (stranded)
+  const sShelter = ENGINE.createInitialState(89, 'ex_military', false);
+  sShelter.world.pois = [{ ...STOPS.boiler_basement }];
+  ENGINE.pullOver(sShelter, 0);
+  assert.ok(ENGINE.shelterAction(sShelter, 'pay_stay').ok, 'paid bunk');
+  sShelter.surge.minutesLeft = 100;
+  ENGINE.shelterAction(sShelter, 'pass_cycle');
+  assert.equal(sShelter.gameOver, false, 'survived surge inside Dedicated Shelter');
+  assert.equal(sShelter.vehicle.id, 'on_foot', 'exposed rig destroyed at shelter without garage');
+
+  // Inside Dedicated Shelter WITH paid garage -> Both player and rig survive
+  const sGarage = ENGINE.createInitialState(90, 'ex_military', false);
+  sGarage.world.pois = [{ ...STOPS.blockaded_overpass }];
+  ENGINE.pullOver(sGarage, 0);
+  assert.ok(ENGINE.shelterAction(sGarage, 'pay_stay').ok, 'paid bunk & garage');
+  sGarage.surge.minutesLeft = 100;
+  ENGINE.shelterAction(sGarage, 'pass_cycle');
+  assert.equal(sGarage.gameOver, false, 'survived surge');
+  assert.equal(sGarage.vehicle.id, 'dusty_commuter', 'rig survived inside paid garage');
+  console.log('PASS 13: Rolling Death Permadeath, Shelter Survival & Garage Exposure');
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED');

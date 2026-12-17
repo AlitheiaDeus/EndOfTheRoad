@@ -42,9 +42,10 @@ export class StageRenderer {
     this.time = 0;
     this.vehicleSprites = {};
     for (const veh of Object.values(VEHICLES)) {
-      if (veh.svgAsset && typeof Image !== 'undefined') {
+      const asset = veh.pngAsset || veh.svgAsset;
+      if (asset && typeof Image !== 'undefined') {
         const img = new Image();
-        img.src = veh.svgAsset;
+        img.src = asset;
         this.vehicleSprites[veh.id] = img;
       }
     }
@@ -124,7 +125,11 @@ export class StageRenderer {
     this.time += dtSeconds;
     const isMoving = state.mode === 'cruise' && !state.gameOver;
     if (isMoving) {
-      const speed = state.vehicle.id === 'camper_van' ? 210 : state.vehicle.id === 'delivery_moped' ? 175 : 105;
+      const speed = state.vehicle.id === 'mauve_camper' || state.vehicle.id === 'patchwork_freighter'
+        ? 210
+        : state.vehicle.id === 'on_foot'
+          ? 85
+          : 175;
       this.scroll += speed * dtSeconds;
     }
 
@@ -132,10 +137,11 @@ export class StageRenderer {
     const zoneId = state.world.zoneId || 'permafrost';
     const sky = this.getSkyPalette(clock.hour, zoneId);
 
-    // Sky backdrop
+    // Sky backdrop (darkens dramatically when Rolling Death Surge warning is active)
+    const surgeWarn = state.surge?.phase === 'warning';
     const grad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
-    grad.addColorStop(0, sky.top);
-    grad.addColorStop(1, sky.bot);
+    grad.addColorStop(0, surgeWarn ? '#1a0f10' : sky.top);
+    grad.addColorStop(1, surgeWarn ? '#4a2621' : sky.bot);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
@@ -424,7 +430,7 @@ export class StageRenderer {
       }
       return;
     }
-    const veh = VEHICLES[vehicleId] || VEHICLES.rusty_trike;
+    const veh = VEHICLES[vehicleId] || VEHICLES.sunburst_moped;
     const sprite = this.vehicleSprites[veh.id];
     const bounce = moving ? Math.sin(this.time * 5) * 0.45 : 0;
     const vy = y + bounce;

@@ -2,6 +2,8 @@
  * Run state creation, validation, JSON import/export, clock formatting, and terse logging.
  */
 import { CONFIG } from '../config.js';
+import { BACKGROUNDS } from '../data/backgrounds.js';
+import { ROUTE_POOL } from '../data/routes.js';
 import { VEHICLES } from '../data/vehicles.js';
 import { ZONES, ZONE_ORDER } from '../data/zones.js';
 import { STOPS } from '../data/stops.js';
@@ -51,13 +53,41 @@ export function addLog(state, category, text) {
   }
 }
 
-export function buildAreaPois(state) {
+export function rollAreaRoutes(state) {
+  const pool = shuffle(state, ROUTE_POOL);
+  const picked = [];
+  if (state.world.landmarkClue && state.world.landmarkClue.zone === state.world.zoneId) {
+    picked.push('landmark');
+  }
+  for (const r of pool) {
+    if (picked.length >= 3) break;
+    if (!picked.includes(r)) picked.push(r);
+  }
+  state.world.rolledRoutes = picked;
+  return picked;
+}
+
+export function buildAreaPois(state, options = {}) {
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-  const pool = shuffle(state, zone.stops);
+  const allTemplates = zone.stops.map((id) => STOPS[id]).filter(Boolean);
+  let pool = shuffle(state, allTemplates);
+
+  // Guarantee a dedicated shelter when Rolling Death warning is active or city_streets bias
+  if (state.surge?.phase === 'warning' || options.ensureShelter) {
+    const shelter = pool.find((t) => t.isDedicatedShelter);
+    if (shelter) {
+      pool = [shelter, ...pool.filter((t) => t.id !== shelter.id)];
+    }
+  } else if (options.scavengeBias) {
+    const scav = pool.filter((t) => !t.isDedicatedShelter);
+    const rest = pool.filter((t) => t.isDedicatedShelter);
+    pool = [...scav, ...rest];
+  }
+
   const count = pool.length >= 3 ? 3 : pool.length;
   const pois = [];
   for (let i = 0; i < count; i++) {
-    const template = STOPS[pool[i]];
+    const template = pool[i];
     if (!template) continue;
     pois.push({
       id: template.id,
@@ -66,6 +96,8 @@ export function buildAreaPois(state) {
       sceneType: template.sceneType,
       icon: template.icon,
       risk: template.risk,
+      isDedicatedShelter: Boolean(template.isDedicatedShelter),
+      hasGarage: Boolean(template.hasGarage),
       tell: template.tell,
       actions: [...template.actions],
       traderBias: [...template.traderBias],
@@ -74,26 +106,32 @@ export function buildAreaPois(state) {
       defenders: template.defenders.map((d) => ({ ...d })),
       captureType: template.captureType,
       clueChance: template.clueChance,
-      hasAllyHire: template.hasAllyHire,
       scavenged: false,
       raided: false,
       rested: false,
-      allyHired: false,
       isLandmark: false,
     });
   }
   state.world.pois = pois;
+  rollAreaRoutes(state);
 }
 
-export function createInitialState(seed = 1337) {
-  const moped = VEHICLES.delivery_moped;
+export function createInitialState(seed = 1337, backgroundId = 'delivery_rider', endlessMode = false) {
+  const bg = BACKGROUNDS[backgroundId] || BACKGROUNDS.delivery_rider;
+  const veh = VEHICLES[bg.startingVehicle] || VEHICLES.sunburst_moped;
   const state = {
     version: CONFIG.SAVE_VERSION,
     rngState: (Number(seed) || 1337) >>> 0,
-    nextUid: 1,
+    nextUid: 10,
+    backgroundId: bg.id,
+    evolved: bg.tier === 'evolved',
+    encountersResolved: 0,
+    endlessMode: Boolean(endlessMode),
+    campaignEnded: false,
+    ending: null,
     gameOver: false,
     gameOverReason: '',
-    mode: 'cruise', // 'cruise' | 'stop' | 'checkpoint' | 'raid' | 'capture'
+    mode: 'cruise', // 'cruise' | 'encounter' | 'stop' | 'checkpoint' | 'raid' | 'capture' | 'ending'
     clock: {
       totalMinutes: CONFIG.START_MINUTES,
     },
@@ -104,23 +142,31 @@ export function createInitialState(seed = 1337) {
       areasPerZone: CONFIG.AREAS_PER_ZONE,
       miles: 0,
       pois: [],
+      rolledRoutes: [],
       currentStop: null,
+      activeEncounter: null,
+      seenEncounters: [],
       landmarkClue: null, // { id, name, zone, areasRemaining }
-      checkpointCleared: false,
-      checkpointTab: 'market',
     },
+    surge: {
+      phase: 'calm', // 'calm' | 'warning'
+      minutesLeft: 210,
+      count: 0,
+      lastResult: null,
+    },
+    shelter: null,
     channels: {
       ch1: {
-        current: 92,
+        current: 96,
         currentMax: 100,
         baseMax: CONFIG.CH1_BASE_MAX,
         stimMinutes: 0,
       },
       ch2: {
         pain: 0,
-        temperature: 4,
+        temperature: 0,
         shock: 0,
-        total: 4,
+        total: 0,
         criticalMinutes: 0,
       },
       ch3: [], // [{ uid, id, name, severity, minutesRemaining, treated, ch1CapPenalty, painLeak, requiredTreatment }]
@@ -128,9 +174,9 @@ export function createInitialState(seed = 1337) {
       hygiene: CONFIG.HYGIENE_START,
     },
     vehicle: {
-      id: moped.id,
-      fuel: 85,
-      hull: 95,
+      id: veh.id,
+      fuel: veh.maxFuel,
+      broken: false,
     },
     cargo: {
       pockets: {
@@ -150,22 +196,17 @@ export function createInitialState(seed = 1337) {
         ],
       },
       trunk: {
-        cols: moped.trunkCols || 5,
-        rows: moped.trunkRows || 2,
+        cols: veh.trunkCols || 5,
+        rows: veh.trunkRows || 2,
         items: [
           { uid: 6, id: 'fuel_can', x: 0, y: 0, w: 2, h: 2, rotated: false },
           { uid: 7, id: 'scrap_parts', x: 2, y: 0, w: 2, h: 2, rotated: false },
-          { uid: 8, id: 'soap_bar', x: 4, y: 0, w: 1, h: 1, rotated: false },
+          { uid: 8, id: 'pry_bar', x: 4, y: 0, w: 1, h: 2, rotated: false },
         ],
       },
     },
     equip: {
-      outfit: 'outfit_scavenger',
-      weapon: null,
-      melee: 'fire_axe',
       backpack: 'pack_gobag',
-      mask: null,
-      tool: null,
     },
     reputation: {
       ice_runners: 0,
@@ -187,7 +228,7 @@ export function createInitialState(seed = 1337) {
   };
 
   buildAreaPois(state);
-  addLog(state, 'travel', 'Engines warm. Permafrost road stretches north.');
+  addLog(state, 'travel', `${bg.name} hits the road in a ${veh.name}.`);
   return state;
 }
 
@@ -223,13 +264,30 @@ export function validateAndMigrateState(raw) {
   if (!Array.isArray(clone.world.pois) || clone.world.pois.length === 0) {
     buildAreaPois(clone);
   }
+  if (!Array.isArray(clone.world.rolledRoutes) || clone.world.rolledRoutes.length === 0) {
+    rollAreaRoutes(clone);
+  }
+  if (!clone.surge || typeof clone.surge !== 'object') {
+    clone.surge = { phase: 'calm', minutesLeft: 210, count: 0, lastResult: null };
+  }
+  if (clone.shelter === undefined) clone.shelter = null;
   if (!clone.cargo.pockets || !Array.isArray(clone.cargo.pockets.items)) {
     clone.cargo.pockets = { cols: clone.equip?.tool ? 1 : 2, rows: 1, items: [] };
   } else {
     clone.cargo.pockets.cols = clone.equip?.tool ? 1 : 2;
     clone.cargo.pockets.rows = 1;
   }
+  if (!clone.backgroundId || !BACKGROUNDS[clone.backgroundId]) clone.backgroundId = 'delivery_rider';
+  if (clone.evolved === undefined) clone.evolved = BACKGROUNDS[clone.backgroundId]?.tier === 'evolved';
+  if (!Number.isFinite(clone.encountersResolved)) clone.encountersResolved = 0;
+  if (clone.endlessMode === undefined) clone.endlessMode = false;
+  if (clone.campaignEnded === undefined) clone.campaignEnded = false;
+  if (clone.ending === undefined) clone.ending = null;
+  if (!Array.isArray(clone.world.seenEncounters)) clone.world.seenEncounters = [];
+  if (clone.world.activeEncounter === undefined) clone.world.activeEncounter = null;
   if (clone.lootBox === undefined) clone.lootBox = null;
+  if (clone.vehicle.broken === undefined) clone.vehicle.broken = Boolean(clone.vehicle.hull !== undefined && clone.vehicle.hull <= 0);
+  delete clone.vehicle.hull;
   if (clone.equip.weapon && ITEMS[clone.equip.weapon]?.slot === 'melee' && !clone.equip.melee) {
     clone.equip.melee = clone.equip.weapon;
     clone.equip.weapon = null;

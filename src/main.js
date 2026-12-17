@@ -5,10 +5,16 @@ import { ENGINE } from './engine/index.js';
 import { StageRenderer } from './ui/canvas_stage.js';
 import { renderConsole } from './ui/console.js';
 import { bindTooltipPortal, renderHud } from './ui/hud.js';
+import { renderTitleMenu } from './ui/menu.js';
 import { renderModals } from './ui/modals.js';
 
 let gameState = ENGINE.createInitialState(Date.now() & 0xffffff);
+let hasSavedRun = false;
 const uiState = {
+  menuOpen: true,
+  menuTab: 'play',
+  selectedBgId: 'delivery_rider',
+  menuEndless: false,
   activeModal: null,
   highlightTreat: null,
   woundUid: null,
@@ -32,6 +38,7 @@ async function loadAutosave() {
       const valid = ENGINE.validateAndMigrateState(data);
       if (valid) {
         gameState = valid;
+        hasSavedRun = true;
         return;
       }
     }
@@ -103,7 +110,8 @@ function dispatch(cmd) {
       break;
 
     case 'driveForward': {
-      const res = ENGINE.driveForward(gameState, Boolean(cmd.landmark));
+      const routeArg = cmd.routeId || (cmd.landmark ? 'landmark' : (gameState.world.rolledRoutes?.[0] || 'main_highway'));
+      const res = ENGINE.driveForward(gameState, routeArg);
       if (!res.ok) setNotice(res.reason);
       else mutated = true;
       break;
@@ -114,7 +122,7 @@ function dispatch(cmd) {
       if (!res.ok) setNotice(res.reason);
       else {
         const stop = gameState.world.currentStop;
-        uiState.stopSubView = stop?.actions?.includes('barter') ? 'barter' : 'info';
+        uiState.stopSubView = stop?.isDedicatedShelter ? 'shelter' : (stop?.actions?.includes('barter') ? 'barter' : 'info');
         uiState.barterPlayerKeys.clear();
         uiState.barterTraderIndices.clear();
         mutated = true;
@@ -147,8 +155,8 @@ function dispatch(cmd) {
       break;
     }
 
-    case 'campRoad': {
-      const res = ENGINE.campOnRoad(gameState);
+    case 'shelterAction': {
+      const res = ENGINE.shelterAction(gameState, cmd.action, cmd);
       if (!res.ok) setNotice(res.reason);
       else mutated = true;
       break;
@@ -401,7 +409,58 @@ function dispatch(cmd) {
       break;
     }
 
+    case 'openMenu':
+      uiState.menuOpen = true;
+      break;
+
+    case 'closeMenu':
+      uiState.menuOpen = false;
+      break;
+
+    case 'setMenuTab':
+      uiState.menuTab = cmd.tab || 'play';
+      break;
+
+    case 'selectMenuBg':
+      uiState.selectedBgId = cmd.backgroundId || 'delivery_rider';
+      break;
+
+    case 'setMenuEndless':
+      uiState.menuEndless = Boolean(cmd.endless);
+      break;
+
+    case 'startNewRun':
+      gameState = ENGINE.createInitialState(Date.now() & 0xffffff, cmd.backgroundId || 'delivery_rider', Boolean(cmd.endlessMode));
+      hasSavedRun = true;
+      uiState.menuOpen = false;
+      uiState.activeModal = null;
+      uiState.barterPlayerKeys.clear();
+      uiState.barterTraderIndices.clear();
+      uiState.cpTariffKeys.clear();
+      uiState.inspectedItem = null;
+      uiState.openBagRefs = [];
+      mutated = true;
+      break;
+
+    case 'resolveEncounter': {
+      const res = ENGINE.resolveEncounterChoice(gameState, cmd.choiceId);
+      if (!res.ok) setNotice(res.reason);
+      else mutated = true;
+      break;
+    }
+
+    case 'closeEncounter':
+      ENGINE.closeEncounter(gameState);
+      mutated = true;
+      break;
+
+    case 'enableEndlessMode':
+      ENGINE.enableEndlessMode(gameState);
+      mutated = true;
+      break;
+
     case 'resetRun':
+      hasSavedRun = false;
       clearAutosaveAndReset();
       return;
   }
@@ -414,10 +473,12 @@ function renderAll() {
   renderConsole(gameState, uiState, dispatch);
   renderHud(gameState);
   renderModals(gameState, uiState, dispatch);
+  renderTitleMenu(gameState, uiState, hasSavedRun, dispatch);
 }
 
 function bindGlobalControls() {
   document.getElementById('hud-vehicle-readout')?.addEventListener('click', () => dispatch({ type: 'openModal', modal: 'rig' }));
+  document.getElementById('btn-top-menu')?.addEventListener('click', () => dispatch({ type: 'openMenu' }));
   document.getElementById('btn-top-save')?.addEventListener('click', () => dispatch({ type: 'openModal', modal: 'save' }));
   document.getElementById('btn-top-reset')?.addEventListener('click', () => dispatch({ type: 'resetRun' }));
 
