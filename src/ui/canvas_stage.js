@@ -173,7 +173,7 @@ export class StageRenderer {
         this.drawVehicle(ctx, w * 0.17, h * 0.79, state.vehicle.id, sky.nightFactor, false);
       }
       if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
-        const sh = Math.round(190 * 0.44);
+        const sh = 60;
         const sw = Math.round(sh * (this.survivorSprite.naturalWidth / this.survivorSprite.naturalHeight));
         ctx.drawImage(this.survivorSprite, w * 0.31, h * 0.79 - sh + 4, sw, sh);
       }
@@ -434,7 +434,7 @@ export class StageRenderer {
 
   drawVehicle(ctx, x, y, vehicleId, nightFactor, moving) {
     if (vehicleId === 'on_foot') {
-      const sh = Math.round(190 * 0.44);
+      const sh = 60;
       if (moving && this.survivorWalkSheet && this.survivorWalkSheet.complete && this.survivorWalkSheet.naturalWidth > 0) {
         const frames = 16;
         const frameIdx = Math.floor(this.time * 14) % frames;
