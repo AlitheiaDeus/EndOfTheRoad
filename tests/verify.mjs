@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import { ENGINE } from '../src/engine/index.js';
-import { STOPS } from '../src/data/stops.js';
+import { FACTIONS, GREAT_WORLD_FACTIONS, HOSTILITY_THRESHOLD } from '../src/data/factions.js';
+import { ARMORED_CONVOY_TEMPLATE, STOPS, STOP_EXPOSURES, STOP_ORDERS, STOP_SPACES, TRAVELLER_CAMP_TEMPLATES } from '../src/data/stops.js';
 import { ITEMS } from '../src/data/items.js';
 import { VEHICLES } from '../src/data/vehicles.js';
 import { LANDMARKS, ZONE_ORDER } from '../src/data/zones.js';
@@ -367,7 +368,8 @@ function assertFiniteState(state, context) {
   sShelter.surge.minutesLeft = 100;
   ENGINE.shelterAction(sShelter, 'pass_cycle');
   assert.equal(sShelter.gameOver, false, 'survived surge inside Dedicated Shelter');
-  assert.equal(sShelter.vehicle.id, 'on_foot', 'exposed rig destroyed at shelter without garage');
+  assert.equal(sShelter.vehicle.id, 'dusty_commuter', 'rig still intact after 1 unprotected surge');
+  assert.equal(sShelter.vehicle.hindrances.length, 1, 'exposed rig gained 1 zone hindrance');
 
   // Inside Dedicated Shelter WITH paid garage -> Both player and rig survive; test strip_rig & trade-in
   const sGarage = ENGINE.createInitialState(90, 'ex_military', false);
@@ -384,6 +386,85 @@ function assertFiniteState(state, context) {
   assert.equal(sGarage.vehicle.id, 'on_foot', 'on foot after stripping rig');
   assert.ok(sGarage.lootBox && sGarage.lootBox.items.length >= 2, 'salvaged parts & fuel into loot box');
   console.log('PASS 13: Rolling Death Permadeath, Shelter Survival, Weighted Trade & Strip-Rig');
+}
+
+// 14. Orthogonal Stop Matrix, Hindrances, Ephemeral Camps, Factions & City Ward Routing
+{
+  // 14a: All 7 GWFs + travellers exist; every stop carries valid matrix fields
+  assert.equal(GREAT_WORLD_FACTIONS.length, 7, 'exactly 7 Great World Factions');
+  for (const gwf of GREAT_WORLD_FACTIONS) {
+    assert.ok(FACTIONS[gwf], `GWF ${gwf} registered`);
+  }
+  assert.ok(FACTIONS.travellers, 'travellers folded into FACTIONS');
+
+  for (const stop of Object.values(STOPS)) {
+    assert.ok(STOP_EXPOSURES.includes(stop.exposure), `${stop.id} valid exposure`);
+    assert.ok(STOP_SPACES.includes(stop.space), `${stop.id} valid space`);
+    assert.ok(STOP_ORDERS.includes(stop.order), `${stop.id} valid order`);
+    assert.ok(Array.isArray(stop.visuals) && stop.visuals.length >= 2, `${stop.id} has >=2 visual slots`);
+    if (stop.order === 'civilized' || stop.order === 'militarized') {
+      assert.ok(stop.factionId && FACTIONS[stop.factionId], `${stop.id} has backing faction`);
+    }
+  }
+
+  // 14b: 3-tier rig fit check
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.on_foot, { space: 'cramped', hasGarage: false }, false), true);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.sunburst_moped, { space: 'cramped', hasGarage: false }, false), false);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.sunburst_moped, { space: 'comfortable', hasGarage: false }, false), true);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.flatbed_tuktuk, { space: 'comfortable', hasGarage: false }, false), false);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.flatbed_tuktuk, { space: 'spacious', hasGarage: false }, false), true);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.dusty_commuter, { space: 'spacious', hasGarage: false }, false), false);
+  assert.equal(ENGINE.rigFitsStop(VEHICLES.dusty_commuter, { space: 'spacious', hasGarage: true }, true), true);
+
+  // 14c: 3 hindrances destroy rig; repairHindrance clears 1
+  const sH = ENGINE.createInitialState(91, 'ex_military', false);
+  sH.world.pois = [{ ...STOPS.boiler_basement }];
+  ENGINE.pullOver(sH, 0);
+  sH.surge.minutesLeft = 10;
+  ENGINE.advanceSurgeClock(sH, 20);
+  assert.equal(sH.vehicle.hindrances.length, 1, '1st hindrance added');
+  assert.ok(ENGINE.repairHindrance(sH).ok, 'scrap_parts cleared 1 hindrance');
+  assert.equal(sH.vehicle.hindrances.length, 0, 'hindrance cleared');
+  for (let i = 0; i < 3; i++) {
+    sH.surge.minutesLeft = 10;
+    ENGINE.advanceSurgeClock(sH, 20);
+  }
+  assert.equal(sH.vehicle.id, 'on_foot', '3 hindrances destroyed the rig');
+
+  // 14d: Ephemeral Traveller's Camp kicked on surge warning; Armored Convoy survives surge warning
+  const sE = ENGINE.createInitialState(92, 'delivery_rider', false);
+  sE.world.pois = [
+    { ...TRAVELLER_CAMP_TEMPLATES.permafrost, expiresAtMinutes: sE.clock.totalMinutes + 150 },
+    { ...ARMORED_CONVOY_TEMPLATE, expiresAtMinutes: sE.clock.totalMinutes + 150 },
+  ];
+  ENGINE.pullOver(sE, 0);
+  assert.equal(sE.mode, 'stop');
+  const kickRes = ENGINE.expireEphemeralStops(sE, true);
+  assert.equal(kickRes.kicked, true, 'ephemeral camp kicked player on surge warning');
+  assert.equal(sE.mode, 'cruise', 'returned to cruise when camp packed up');
+  assert.equal(sE.world.pois.length, 1, 'armored convoy survived surge warning');
+  assert.equal(sE.world.pois[0].id, ARMORED_CONVOY_TEMPLATE.id);
+
+  // 14e: Scalar hostility (fast up, slow down) + Outpost job
+  const sF = ENGINE.createInitialState(93, 'ex_military', false);
+  sF.world.pois = [{ ...STOPS.ice_runner_outpost }];
+  ENGINE.pullOver(sF, 0);
+  assert.equal(sF.hostility.warriors, 0, 'starts neutral');
+  ENGINE.adjustHostility(sF, 'warriors', 25, 'test raid');
+  assert.ok(sF.hostility.warriors >= HOSTILITY_THRESHOLD, 'hostility crossed threshold');
+  ENGINE.adjustHostility(sF, 'warriors', -10, 'restitution');
+  ENGINE.pullOver(sF, 0);
+  const jobRes = ENGINE.outpostJob(sF);
+  assert.ok(jobRes.ok, 'outpost job succeeded when neutral');
+  assert.equal(sF.hostility.warriors, 10, 'outpost job reduced hostility slowly (-5)');
+
+  // 14f: City Approach route creates high-density City area
+  const sC = ENGINE.createInitialState(94, 'delivery_rider', false);
+  ENGINE.driveForward(sC, 'city_ward');
+  assert.equal(sC.world.isCityArea, true, 'city_ward sets isCityArea');
+  assert.ok(sC.world.pois.length >= 4, 'city area spawns extra radar cards');
+
+  console.log('PASS 14: Orthogonal Stop Matrix, Hindrances, Ephemeral Camps, Factions & City Ward');
 }
 
 console.log('ALL VERIFICATION CHECKS PASSED');

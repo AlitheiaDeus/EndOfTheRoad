@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../config.js';
 import { BACKGROUNDS } from '../data/backgrounds.js';
+import { FACTIONS } from '../data/factions.js';
 import { ITEMS } from '../data/items.js';
 import { OFFROAD_VEHICLES, ROUTES } from '../data/routes.js';
 import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
@@ -204,19 +205,32 @@ function renderCruiseDeck(el, state, banner, dispatch) {
   const surge = state.surge || { phase: 'calm', minutesLeft: 210 };
 
   const poisHtml = state.world.pois.map((poi, idx) => {
-    const shelterBadge = poi.isDedicatedShelter
-      ? `<span class="badge-tier is-evolved">${poi.hasGarage ? 'SHELTER + GARAGE' : 'SHELTER (NO GARAGE)'}</span>`
-      : `<span class="badge-tier">EXPOSED · ${poi.risk.toUpperCase()}</span>`;
+    const exposure = poi.exposure || (poi.isDedicatedShelter ? 'protected' : 'exposed');
+    const expClass = exposure === 'protected' ? 'is-protected' : exposure === 'covered' ? 'is-covered' : '';
+    const spaceLabel = (poi.space || 'comfortable').toUpperCase();
+    const garageTag = poi.hasGarage ? ' + GARAGE' : '';
+    const factionName = poi.factionId ? (FACTIONS[poi.factionId]?.name || poi.factionId) : '';
+    const badges = [
+      `<span class="badge-tier ${expClass}">${exposure.toUpperCase()}</span>`,
+      `<span class="badge-tier">${spaceLabel}${garageTag}</span>`,
+      poi.hostile ? `<span class="badge-tier is-hostile">HOSTILE</span>` : '',
+      poi.ephemeral ? `<span class="badge-tier is-ephemeral">${poi.survivesSurge ? 'ARMORED CAMP' : 'EPHEMERAL'}</span>` : '',
+    ].filter(Boolean).join(' ');
+    const metaLine = [
+      poi.order ? poi.order.toUpperCase() : '',
+      factionName,
+    ].filter(Boolean).join(' · ');
     return `
-      <div class="poi-card is-clickable ${poi.isLandmark ? 'is-landmark' : ''}" role="button" tabindex="0" data-pull="${idx}">
+      <div class="poi-card is-clickable ${poi.isLandmark ? 'is-landmark' : ''} ${poi.hostile ? 'is-surge-warn' : ''}" role="button" tabindex="0" data-pull="${idx}">
         <div>
           <div class="poi-head">
             <span class="poi-title">${iconSvg(poi.icon)}${poi.title}</span>
-            ${shelterBadge}
           </div>
+          <div class="poi-meta-badges">${badges}</div>
+          ${metaLine ? `<div class="muted-note" style="font-size:0.68rem;">${metaLine}</div>` : ''}
           <p class="poi-tell">${poi.tell}</p>
         </div>
-        <button type="button" class="dossier-btn btn-sm" tabindex="-1">PULL OVER</button>
+        <span class="dossier-btn btn-sm" aria-hidden="true">${poi.hostile ? 'ENGAGE / RAID' : 'PULL OVER'}</span>
       </div>
     `;
   }).join('');
@@ -244,7 +258,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
         </div>
         <p class="poi-tell">Comb roadside wrecks and ditches for supplies or salvage.</p>
       </div>
-      <button type="button" class="dossier-btn btn-sm" tabindex="-1">${areaLeft > 0 ? `OPEN SALVAGE (${areaLeft} LEFT)` : 'SCAVENGE (35m)'}</button>
+      <span class="dossier-btn btn-sm" aria-hidden="true">${areaLeft > 0 ? `OPEN SALVAGE (${areaLeft} LEFT)` : 'SCAVENGE (35m)'}</span>
     </div>
   `;
 
@@ -266,9 +280,9 @@ function renderCruiseDeck(el, state, banner, dispatch) {
           </div>
           <p class="poi-tell">${r.desc}</p>
         </div>
-        <button type="button" class="dossier-btn btn-sm ${ok ? 'btn-primary' : ''}" tabindex="-1" ${ok ? '' : 'disabled'}>
+        <span class="dossier-btn btn-sm ${ok ? 'btn-primary' : 'is-disabled'}" aria-hidden="true">
           ${!offroadOk ? 'NEEDS OFF-ROAD RIG' : !hasFuel ? 'LOW FUEL' : state.vehicle.broken ? 'RIG BROKEN' : `TAKE ${r.name.toUpperCase()}`}
-        </button>
+        </span>
       </div>
     `;
   }).join('');
@@ -335,9 +349,12 @@ function renderStopDeck(el, state, uiState, banner, dispatch) {
     `;
   }
 
-  const shelterBadge = stop.isDedicatedShelter
-    ? `<span class="badge-tier is-evolved">${stop.hasGarage ? 'SHELTER + GARAGE' : 'SHELTER (NO GARAGE)'}</span>`
-    : `<span class="risk-tag risk-${stop.risk}">${stop.risk} RISK · EXPOSED</span>`;
+  const shelterBadge = (() => {
+    const exposure = stop.exposure || (stop.isDedicatedShelter ? 'protected' : 'exposed');
+    const expClass = exposure === 'protected' ? 'is-protected' : exposure === 'covered' ? 'is-covered' : '';
+    const gTag = stop.hasGarage ? ' + GARAGE' : '';
+    return `<span class="badge-tier ${expClass}">${exposure.toUpperCase()} · ${(stop.space || 'comfortable').toUpperCase()}${gTag}</span>`;
+  })();
 
   el.innerHTML = `
     <div class="col-header">
@@ -480,6 +497,8 @@ function renderShelterSubview(state, stop, uiState) {
         <button type="button" class="dossier-btn btn-sm" data-shelter-act="pay_stay" ${!sh.stayPaid && offerVal >= stayCost ? '' : 'disabled'}>PAY BUNK${stop.hasGarage ? ' &amp; GARAGE' : ''} (${stayCost} VAL)</button>
         <button type="button" class="dossier-btn btn-sm btn-danger" data-shelter-act="defend_night" ${sh.defendedTonight ? 'disabled' : ''}>JOIN NIGHTLY RAID DEFENSE</button>
         <button type="button" class="dossier-btn btn-sm btn-primary" data-shelter-act="pass_cycle" ${sh.stayPaid ? '' : 'disabled'}>PASS CYCLE (WAIT OUT SURGE / ROTATE TRAVELLERS)</button>
+        ${stop.order === 'militarized' && !stop.hostile ? `<button type="button" class="dossier-btn btn-sm btn-moss" data-shelter-act="outpost_job" ${stop.jobCompleted ? 'disabled' : ''}>${stop.jobCompleted ? 'JOB DONE' : 'TAKE OUTPOST JOB (-HOSTILITY)'}</button>` : ''}
+        ${state.vehicle.id !== 'on_foot' && (state.vehicle.hindrances?.length || 0) > 0 ? `<button type="button" class="dossier-btn btn-sm" data-shelter-act="hire_mechanic" ${offerVal >= 15 ? '' : 'disabled'}>HIRE SETTLER HELP (15 VAL · FIX 1 HINDRANCE)</button>` : ''}
         ${state.vehicle.id !== 'on_foot' ? `<button type="button" class="dossier-btn btn-sm" data-shelter-act="strip_rig">STRIP RIG FOR PARTS</button>` : ''}
       </div>
       <div class="menu-box-label" style="margin-top:6px;">SELECT CARGO TO OFFER · OFFERED VALUE: <strong>${offerVal}</strong>${tradeIn > 0 ? ` (RIG TRADE-IN: +${tradeIn})` : ''}</div>
@@ -583,7 +602,7 @@ function renderRaidDeck(el, state, banner, dispatch) {
           <span>${e.hp}/${e.maxHp}</span>
         </div>
         <div class="hp-bar"><div class="hp-fill" style="width:${pct}%"></div></div>
-        ${selectable ? `<button type="button" class="dossier-btn btn-sm btn-primary" tabindex="-1">DUEL 1v1</button>` : ''}
+        ${selectable ? `<span class="dossier-btn btn-sm btn-primary" aria-hidden="true">DUEL 1v1</span>` : ''}
       </div>
     `;
   }).join('');

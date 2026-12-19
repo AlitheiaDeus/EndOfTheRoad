@@ -15,6 +15,7 @@ import {
   spendCh1,
 } from './channels.js';
 import { nextFloat, nextInt, pick } from './rng.js';
+import { FACTIONS, HOSTILITY_MAX, HOSTILITY_THRESHOLD } from '../data/factions.js';
 import { addLog, clamp } from './state.js';
 
 export function computeRaidRoundCount(enemyCount, allyCount) {
@@ -25,6 +26,18 @@ export function startRaid(state, stop = null, isAmbush = false) {
   const targetStop = stop || state.world.currentStop;
   if (!targetStop || !targetStop.defenders || targetStop.defenders.length === 0) {
     return { ok: false, reason: 'No hostiles at this stop.' };
+  }
+
+  // Raiding a faction-owned stop spikes hostility fast (+15)
+  if (!isAmbush && targetStop.factionId && FACTIONS[targetStop.factionId] && !String(targetStop.id || '').endsWith('_defense')) {
+    if (!state.hostility || typeof state.hostility !== 'object') state.hostility = {};
+    const prev = Number(state.hostility[targetStop.factionId] || 0);
+    const next = clamp(prev + 15, 0, HOSTILITY_MAX);
+    state.hostility[targetStop.factionId] = next;
+    if (Object.isExtensible(targetStop)) {
+      targetStop.hostile = next >= HOSTILITY_THRESHOLD;
+    }
+    addLog(state, 'trauma', `Betrayed ${FACTIONS[targetStop.factionId].name} (hostility ${next}/${HOSTILITY_THRESHOLD}+).`);
   }
 
   const enemies = targetStop.defenders.map((d, idx) => ({

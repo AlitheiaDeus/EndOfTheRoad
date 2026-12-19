@@ -9,9 +9,10 @@ import { ENCOUNTERS } from '../data/encounters.js';
 import { ITEMS } from '../data/items.js';
 import { OFFROAD_VEHICLES, ROUTES } from '../data/routes.js';
 import { STOPS } from '../data/stops.js';
-import { VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
+import { FACTIONS, HOSTILITY_MAX, HOSTILITY_THRESHOLD, getFactionStanding } from '../data/factions.js';
+import { HINDRANCE_LABELS, MAX_VEHICLE_HINDRANCES, VEHICLE_HINDRANCES, VEHICLE_ORDER, VEHICLES } from '../data/vehicles.js';
 import { CHECKPOINT, LANDMARKS, ZONES, ZONE_ORDER } from '../data/zones.js';
-import { addItem, closeLootBox, destroyVehicle, getBarterValue, openLootBox, resolveGrid } from './cargo.js';
+import { addItem, closeLootBox, destroyVehicle, getBarterValue, openLootBox, repairHindrance, resolveGrid } from './cargo.js';
 import { addCondition, applyTimeTick, relieveCh2, sleepRest, spendCh1 } from './channels.js';
 import { nextFloat, nextInt, pick, shuffle } from './rng.js';
 import { addLog, buildAreaPois, clamp, formatClock } from './state.js';
@@ -63,6 +64,68 @@ function createLandmarkStop(landmark) {
   };
 }
 
+export function rigFitsStop(veh, stop, garagePaid = false) {
+  if (!veh || veh.id === 'on_foot' || veh.sizeTier === 'person') return true;
+  if (!stop) return false;
+  if (veh.sizeTier === 'garage_required') {
+    return Boolean(stop.hasGarage && garagePaid);
+  }
+  const space = stop.space || 'comfortable';
+  if (veh.sizeTier === 'two_wheel') {
+    return space === 'comfortable' || space === 'spacious' || Boolean(stop.hasGarage && garagePaid);
+  }
+  if (veh.sizeTier === 'trike') {
+    return space === 'spacious' || Boolean(stop.hasGarage && garagePaid);
+  }
+  return Boolean(stop.hasGarage && garagePaid);
+}
+
+export function adjustHostility(state, factionId, delta, reason = '') {
+  if (!factionId || !FACTIONS[factionId]) return 0;
+  if (!state.hostility || typeof state.hostility !== 'object') state.hostility = {};
+  const prev = Number(state.hostility[factionId] || 0);
+  const next = clamp(prev + delta, 0, HOSTILITY_MAX);
+  state.hostility[factionId] = next;
+  if (delta > 0 && prev < HOSTILITY_THRESHOLD && next >= HOSTILITY_THRESHOLD) {
+    addLog(state, 'trauma', `${FACTIONS[factionId].name} is now HOSTILE on sight.${reason ? ` (${reason})` : ''}`);
+  } else if (delta < 0 && prev >= HOSTILITY_THRESHOLD && next < HOSTILITY_THRESHOLD) {
+    addLog(state, 'travel', `${FACTIONS[factionId].name} stood down to neutral.${reason ? ` (${reason})` : ''}`);
+  }
+  return next;
+}
+
+export function expireEphemeralStops(state, surgeWarningActive = false) {
+  const now = state.clock.totalMinutes;
+  const expiredIds = new Set();
+  const kept = [];
+  for (const poi of (state.world.pois || [])) {
+    if (!poi.ephemeral) {
+      kept.push(poi);
+      continue;
+    }
+    const timerExpired = Number.isFinite(poi.expiresAtMinutes) && now >= poi.expiresAtMinutes;
+    const surgeEvict = surgeWarningActive && !poi.survivesSurge;
+    if (timerExpired || surgeEvict) {
+      expiredIds.add(poi);
+      addLog(state, 'travel', `${poi.title} packed up and left the road.`);
+    } else {
+      kept.push(poi);
+    }
+  }
+  state.world.pois = kept;
+
+  const cur = state.world.currentStop;
+  if (state.mode === 'stop' && cur && expiredIds.has(cur)) {
+    if (state.lootBox) closeLootBox(state);
+    state.world.currentStop = null;
+    state.shelter = null;
+    state.mode = 'cruise';
+    addLog(state, 'trauma', `Kicked onto the road — ${cur.title} broke camp!`);
+    return { kicked: true, title: cur.title };
+  }
+  return { kicked: false };
+}
+
 export function advanceSurgeClock(state, minutes) {
   if (!state.surge) {
     state.surge = { phase: 'calm', minutesLeft: 210, count: 0, lastResult: null };
@@ -75,18 +138,22 @@ export function advanceSurgeClock(state, minutes) {
   if (state.surge.minutesLeft <= 90 && state.surge.minutesLeft > 0) {
     if (state.surge.phase !== 'warning') {
       const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-      addLog(state, 'trauma', `WARNING: ${zone.surgeName} approaching (${state.surge.minutesLeft}m). Seek a Dedicated Shelter!`);
+      addLog(state, 'trauma', `WARNING: ${zone.surgeName} approaching (${state.surge.minutesLeft}m). Seek Covered or Protected shelter!`);
     }
     state.surge.phase = 'warning';
+    expireEphemeralStops(state, true);
     return { impacted: false };
   }
+
+  expireEphemeralStops(state, false);
 
   if (state.surge.minutesLeft <= 0) {
     const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
     const stop = state.world.currentStop;
-    const inDedicatedShelter = state.mode === 'stop' && Boolean(stop?.isDedicatedShelter);
+    const exposure = stop?.exposure || (stop?.isDedicatedShelter ? 'protected' : 'exposed');
+    const sheltered = state.mode === 'stop' && exposure !== 'exposed';
 
-    if (!inDedicatedShelter) {
+    if (!sheltered) {
       state.gameOver = true;
       state.gameOverReason = `Caught outside in the open by the ${zone.surgeName}.`;
       state.surge.lastResult = {
@@ -100,30 +167,52 @@ export function advanceSurgeClock(state, minutes) {
       return { impacted: true, permadeath: true };
     }
 
-    // Survived inside a Dedicated Shelter! Check vehicle exposure.
+    // Covered shelter survives the surge, but environment still drains you.
+    if (exposure === 'covered') {
+      applyTimeTick(state, 45, { exposed: true, sheltered: false });
+    }
+
+    // Check rig fit / garage bay protection; apply 1 zone hindrance per unprotected surge.
     let rigLost = false;
+    let hindranceAdded = null;
     if (state.vehicle.id !== 'on_foot') {
-      const hasPaidGarage = Boolean(stop.hasGarage && state.shelter?.garagePaid);
-      if (!hasPaidGarage) {
-        rigLost = true;
-        destroyVehicle(state, `${zone.surgeName} tore through the unsheltered lot.`);
+      const veh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
+      const fits = rigFitsStop(veh, stop, Boolean(state.shelter?.garagePaid));
+      if (!fits) {
+        if (!Array.isArray(state.vehicle.hindrances)) state.vehicle.hindrances = [];
+        const zoneMap = VEHICLE_HINDRANCES[zone.id] || VEHICLE_HINDRANCES.permafrost;
+        const pool = zoneMap[veh.sizeTier] || zoneMap.two_wheel || ['frozen_ignition'];
+        hindranceAdded = pick(state, pool);
+        state.vehicle.hindrances.push(hindranceAdded);
+        const label = HINDRANCE_LABELS[hindranceAdded] || hindranceAdded;
+        if (state.vehicle.hindrances.length >= MAX_VEHICLE_HINDRANCES) {
+          rigLost = true;
+          destroyVehicle(state, `${zone.surgeName} dealt ${label} — ${MAX_VEHICLE_HINDRANCES} hindrances wrecked your rig.`);
+        } else {
+          addLog(state, 'trauma', `${veh.name} hit by ${label} (${state.vehicle.hindrances.length}/${MAX_VEHICLE_HINDRANCES}).`);
+        }
       }
     }
 
     state.surge.count += 1;
     state.surge.phase = 'calm';
     state.surge.minutesLeft = nextInt(state, 180, 260);
+    const hindranceLabel = hindranceAdded ? (HINDRANCE_LABELS[hindranceAdded] || hindranceAdded) : null;
     state.surge.lastResult = {
       zoneName: zone.name,
       surgeName: zone.surgeName,
       survived: true,
+      exposure,
       rigLost,
+      hindranceAdded,
       message: rigLost
-        ? `Survived ${zone.surgeName} inside ${stop.title}, but your exposed rig was destroyed outside!`
-        : `Rode out ${zone.surgeName} safely inside ${stop.title}.`,
+        ? `Survived ${zone.surgeName} inside ${stop.title}, but your rig broke under too many hindrances!`
+        : hindranceLabel
+          ? `Survived ${zone.surgeName} inside ${stop.title} (${exposure}). Rig took ${hindranceLabel}.`
+          : `Rode out ${zone.surgeName} safely inside ${stop.title} (${exposure}).`,
     };
     addLog(state, 'travel', state.surge.lastResult.message);
-    return { impacted: true, permadeath: false, rigLost };
+    return { impacted: true, permadeath: false, rigLost, hindranceAdded };
   }
 
   return { impacted: false };
@@ -220,10 +309,17 @@ export function driveForward(state, routeOrLandmark = 'main_highway') {
   }
 
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  state.world.isCityArea = Boolean(route.isCityRoute);
   if (!spawnedLandmark) {
-    buildAreaPois(state, { scavengeBias: route.scavengeBias });
-    addLog(state, 'travel', `Took ${route.name} to Area ${state.world.area} (${zone.name}).`);
-    if (nextFloat(state) < (route.eventChance ?? 0.55)) {
+    buildAreaPois(state, { scavengeBias: route.scavengeBias, isCityArea: state.world.isCityArea });
+    addLog(
+      state,
+      'travel',
+      state.world.isCityArea
+        ? `Entered City ward ${zone.cityProfile?.name || zone.name} (Area ${state.world.area}).`
+        : `Took ${route.name} to Area ${state.world.area} (${zone.name}).`
+    );
+    if (!state.world.isCityArea && nextFloat(state) < (route.eventChance ?? 0.55)) {
       triggerRoadEncounter(state, null, route.eventPool);
     }
   }
@@ -446,15 +542,27 @@ export function pullOver(state, poiIndex) {
   state.mode = 'stop';
   state.stats.stopsVisited += 1;
 
-  if (poi.isDedicatedShelter) {
-    const clock = formatClock(state.clock.totalMinutes);
+  if (poi.factionId) {
+    poi.hostile = getFactionStanding(state, poi.factionId).isHostile;
+  }
+
+  const clock = formatClock(state.clock.totalMinutes);
+  const currentDay = clock.day;
+  const isNewDay = currentDay !== state.world.travellerDay;
+  if (isNewDay) state.world.travellerDay = currentDay;
+
+  const isSheltered = (poi.exposure || (poi.isDedicatedShelter ? 'protected' : 'exposed')) !== 'exposed';
+  if (isSheltered && poi.order !== 'wild') {
     const isNight = clock.hour >= 20 || clock.hour < 5;
+    const prevTravellers = state.shelter?.travellers;
     state.shelter = {
       cyclePhase: isNight ? 'night' : 'day',
       stayPaid: false,
       garagePaid: false,
       defendedTonight: false,
-      travellers: generateShelterTravellers(state),
+      travellers: (!prevTravellers || isNewDay || poi.factionId === 'travellers')
+        ? generateShelterTravellers(state)
+        : prevTravellers,
     };
   } else {
     state.shelter = null;
@@ -583,6 +691,25 @@ export function shelterAction(state, action, payload = {}) {
     return { ok: true };
   }
 
+  if (action === 'hire_mechanic') {
+    const hindrances = state.vehicle?.hindrances || [];
+    if (state.vehicle.id === 'on_foot' || hindrances.length === 0) {
+      return { ok: false, reason: 'Rig has no hindrances to repair.' };
+    }
+    const cost = 15;
+    const res = consumeOfferRefs(state, payload.offerRefs, cost, stop);
+    if (!res.ok) return res;
+    const fixed = repairHindrance(state, { free: true });
+    if (fixed.ok) {
+      addLog(state, 'trade', `Paid settlers ${res.names.join(', ')} (${res.total} val) to clear ${fixed.cleared}.`);
+    }
+    return fixed;
+  }
+
+  if (action === 'outpost_job') {
+    return outpostJob(state);
+  }
+
   if (action === 'strip_rig') {
     if (state.vehicle.id === 'on_foot') return { ok: false, reason: 'Already on foot.' };
     const curVeh = VEHICLES[state.vehicle.id] || VEHICLES.sunburst_moped;
@@ -598,6 +725,33 @@ export function shelterAction(state, action, payload = {}) {
   }
 
   return { ok: false, reason: 'Unknown shelter action.' };
+}
+
+export function outpostJob(state) {
+  const stop = state.world.currentStop;
+  if (state.mode !== 'stop' || !stop || stop.order !== 'militarized') {
+    return { ok: false, reason: 'Not at a militarized outpost.' };
+  }
+  if (stop.hostile) {
+    return { ok: false, reason: 'Faction is hostile on sight.' };
+  }
+  if (stop.jobCompleted) {
+    return { ok: false, reason: 'Already completed this outpost job.' };
+  }
+  stop.jobCompleted = true;
+  spendCh1(state, 16);
+  applyTimeTick(state, 40, { exposed: true });
+  const surgeRes = advanceSurgeClock(state, 40);
+  if (surgeRes.permadeath) return { ok: true, permadeath: true };
+  if (stop.factionId) {
+    // Hostility comes down slowly (-5 per job) vs spiking fast on betrayal
+    adjustHostility(state, stop.factionId, -5, 'outpost contract');
+  }
+  const reward = pick(state, ['fuel_can', 'scrap_parts', 'ration_pack', 'field_bandage']);
+  const added = addItem(state, reward, 'auto');
+  if (!added.ok) openLootBox(state, `${stop.title} Job Pay`, [reward]);
+  addLog(state, 'trade', `Completed ${stop.title} job. Paid ${ITEMS[reward]?.name || reward}; hostility eased.`);
+  return { ok: true, reward };
 }
 
 export function scavengeStop(state) {

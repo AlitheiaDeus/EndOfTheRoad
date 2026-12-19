@@ -3,7 +3,7 @@
  */
 import { CONFIG } from '../config.js';
 import { ITEMS } from '../data/items.js';
-import { VEHICLES } from '../data/vehicles.js';
+import { HINDRANCE_LABELS, MAX_VEHICLE_HINDRANCES, VEHICLES } from '../data/vehicles.js';
 import { getTrunkCapacity } from '../engine/cargo.js';
 import { exportSaveString } from '../engine/state.js';
 import { FALLBACK_SILHOUETTE_SVG, renderPaperDollSvg } from './icons.js';
@@ -146,6 +146,10 @@ function renderRigModal(state) {
   const hasFuelCan = state.cargo.goBag.items.some((i) => i.id === 'fuel_can') || state.cargo.trunk.items.some((i) => i.id === 'fuel_can');
   const hasScrap = state.cargo.goBag.items.some((i) => i.id === 'scrap_parts') || state.cargo.trunk.items.some((i) => i.id === 'scrap_parts');
   const isCrippled = veh.id !== 'on_foot' && (state.vehicle.broken || state.vehicle.fuel < veh.fuelPerArea);
+  const hindrances = Array.isArray(state.vehicle.hindrances) ? state.vehicle.hindrances : [];
+  const hindranceHtml = hindrances.length > 0
+    ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">${hindrances.map((h) => `<span class="badge-tier is-hostile">${HINDRANCE_LABELS[h] || h}</span>`).join('')}</div>`
+    : '';
 
   return `
     <div class="modal-backdrop" data-backdrop="close">
@@ -163,11 +167,13 @@ function renderRigModal(state) {
           <div class="subview-box" style="font-family:var(--font-mono);font-size:0.78rem;">
             <div>STATUS: <b>${state.vehicle.id === 'on_foot' ? 'ON FOOT' : (!state.vehicle.broken ? 'OPERATIONAL' : 'BROKEN')}</b></div>
             <div>FUEL: <b>${veh.maxFuel > 0 ? `${state.vehicle.fuel} / ${veh.maxFuel}` : 'NONE (PEDAL)'}</b></div>
-            <div>TRUNK SLOTS: <b>${veh.trunkSlots}</b> · SHELTER: <b>${veh.shelter ? 'YES' : 'NO'}</b></div>
+            <div>TRUNK SLOTS: <b>${veh.trunkSlots}</b> · FIT: <b>${(veh.sizeTier || 'person').toUpperCase()}</b></div>
+            <div>HINDRANCES: <b>${hindrances.length} / ${MAX_VEHICLE_HINDRANCES}</b></div>
+            ${hindranceHtml}
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
             <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="refuel" ${hasFuelCan && veh.maxFuel > 0 ? '' : 'disabled'}>REFUEL (FUEL CAN)</button>
-            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="repair" ${hasScrap && state.vehicle.broken ? '' : 'disabled'}>REPAIR RIG (SCRAP PARTS)</button>
+            <button type="button" class="dossier-btn btn-sm btn-primary" data-rig-act="repair" ${hasScrap && (state.vehicle.broken || hindrances.length > 0) ? '' : 'disabled'}>REPAIR RIG (SCRAP PARTS)</button>
             ${veh.id !== 'on_foot' ? `<button type="button" class="dossier-btn btn-sm btn-danger" data-rig-act="pry">${isCrippled ? 'PRY TRUNK &amp; ABANDON RIG' : 'ABANDON RIG'}</button>` : ''}
           </div>
         </div>

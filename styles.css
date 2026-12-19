@@ -1117,11 +1117,11 @@ html, body {
 }
 
 .poi-grid {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: 10px;
+  width: 100%;
   max-width: 100%;
 }
 
@@ -1129,13 +1129,19 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .poi-card {
-  width: 265px;
-  aspect-ratio: 16 / 9;
+  width: 100%;
+  min-width: 0;
+  min-height: 148px;
   padding: 10px 12px;
-  min-height: 0;
+}
+
+.poi-card .dossier-btn,
+.fighter-card .dossier-btn {
+  text-align: center;
 }
 
 .poi-card .poi-title {
@@ -1914,6 +1920,33 @@ html, body {
 .poi-card.is-surge-warn {
   border-color: #c44436;
   background: rgba(196, 68, 54, 0.14);
+}
+
+.poi-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 2px;
+}
+
+.badge-tier.is-covered {
+  border-color: #c9973b;
+  color: #e6c072;
+}
+
+.badge-tier.is-protected {
+  border-color: #6ea84b;
+  color: #a6d483;
+}
+
+.badge-tier.is-hostile {
+  border-color: #c44436;
+  color: #f0897d;
+}
+
+.badge-tier.is-ephemeral {
+  border-color: #6d9cb8;
+  color: #9dc8e0;
 }
 
 .shelter-hub {

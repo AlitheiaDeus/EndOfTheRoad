@@ -3,12 +3,13 @@
  */
 import { CONFIG } from '../config.js';
 import { BACKGROUNDS } from '../data/backgrounds.js';
-import { ROUTE_POOL } from '../data/routes.js';
+import { FACTIONS, createInitialHostility, getFactionStanding } from '../data/factions.js';
+import { RARE_ROUTE_POOL, ROUTE_POOL } from '../data/routes.js';
 import { VEHICLES } from '../data/vehicles.js';
 import { ZONES, ZONE_ORDER } from '../data/zones.js';
-import { STOPS } from '../data/stops.js';
+import { ARMORED_CONVOY_TEMPLATE, CITY_FACILITY_TEMPLATES, STOPS, TRAVELLER_CAMP_TEMPLATES } from '../data/stops.js';
 import { ITEMS } from '../data/items.js';
-import { pick, shuffle } from './rng.js';
+import { nextFloat, pick, shuffle } from './rng.js';
 import { addItem } from './cargo.js';
 
 export function formatClock(totalMinutes) {
@@ -59,6 +60,10 @@ export function rollAreaRoutes(state) {
   if (state.world.landmarkClue && state.world.landmarkClue.zone === state.world.zoneId) {
     picked.push('landmark');
   }
+  // Rare chance to roll a City Approach route
+  if (!state.world.isCityArea && nextFloat(state) < 0.22 && RARE_ROUTE_POOL.length > 0) {
+    picked.push(pick(state, RARE_ROUTE_POOL));
+  }
   for (const r of pool) {
     if (picked.length >= 3) break;
     if (!picked.includes(r)) picked.push(r);
@@ -67,51 +72,109 @@ export function rollAreaRoutes(state) {
   return picked;
 }
 
+function hydrateStopInstance(state, template, overrides = {}) {
+  const exposure = template.exposure || (template.isDedicatedShelter ? 'protected' : 'exposed');
+  const factionId = overrides.factionId !== undefined ? overrides.factionId : (template.factionId || null);
+  const standing = getFactionStanding(state, factionId);
+  const visualKey = Array.isArray(template.visuals) && template.visuals.length > 0
+    ? pick(state, template.visuals)
+    : template.id;
+  const isEphemeral = Boolean(overrides.ephemeral ?? template.ephemeral);
+  const survivesSurge = Boolean(overrides.survivesSurge ?? template.survivesSurge ?? (exposure !== 'exposed'));
+  const expiresAtMinutes = isEphemeral
+    ? (overrides.expiresAtMinutes ?? (state.clock.totalMinutes + 150))
+    : null;
+
+  return {
+    id: overrides.id || template.id,
+    zone: overrides.zone || template.zone || state.world.zoneId,
+    title: overrides.title || template.title,
+    sceneType: template.sceneType,
+    icon: template.icon,
+    risk: template.risk,
+    exposure,
+    space: template.space || 'comfortable',
+    hasGarage: Boolean(template.hasGarage),
+    isDedicatedShelter: exposure !== 'exposed',
+    order: template.order || (factionId ? 'civilized' : 'abandoned'),
+    factionId,
+    hostile: Boolean(factionId && standing.isHostile),
+    ephemeral: isEphemeral,
+    survivesSurge,
+    expiresAtMinutes,
+    visualKey,
+    visuals: Array.isArray(template.visuals) ? [...template.visuals] : [visualKey],
+    tell: overrides.tell || template.tell,
+    actions: [...template.actions],
+    traderBias: [...(template.traderBias || [])],
+    traderStock: [...(template.traderStock || [])],
+    lootPool: [...(template.lootPool || [])],
+    defenders: (template.defenders || []).map((d) => ({ ...d })),
+    captureType: template.captureType,
+    clueChance: template.clueChance ?? 0.3,
+    scavenged: false,
+    raided: false,
+    rested: false,
+    jobCompleted: false,
+    isLandmark: Boolean(overrides.isLandmark),
+    isCityFacility: Boolean(overrides.isCityFacility),
+  };
+}
+
 export function buildAreaPois(state, options = {}) {
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
   const allTemplates = zone.stops.map((id) => STOPS[id]).filter(Boolean);
   let pool = shuffle(state, allTemplates);
+  const pois = [];
 
-  // Guarantee a dedicated shelter when Rolling Death warning is active or city_streets bias
+  if (options.isCityArea || state.world.isCityArea) {
+    state.world.isCityArea = true;
+    const cityFactionId = zone.cityProfile?.factionId || 'checkpoint_union';
+    for (const fac of CITY_FACILITY_TEMPLATES) {
+      pois.push(hydrateStopInstance(state, fac, {
+        zone: zone.id,
+        factionId: cityFactionId,
+        isCityFacility: true,
+        title: `${zone.cityProfile?.name || 'City'} · ${fac.title}`,
+      }));
+    }
+    const extras = pool.slice(0, 2).map((t) => hydrateStopInstance(state, t));
+    pois.push(...extras);
+    state.world.pois = pois;
+    rollAreaRoutes(state);
+    return;
+  }
+
+  // Guarantee at least one shelterable (covered/protected) stop on surge warning
   if (state.surge?.phase === 'warning' || options.ensureShelter) {
-    const shelter = pool.find((t) => t.isDedicatedShelter);
+    const shelter = pool.find((t) => (t.exposure || (t.isDedicatedShelter ? 'protected' : 'exposed')) !== 'exposed');
     if (shelter) {
       pool = [shelter, ...pool.filter((t) => t.id !== shelter.id)];
     }
   } else if (options.scavengeBias) {
-    const scav = pool.filter((t) => !t.isDedicatedShelter);
-    const rest = pool.filter((t) => t.isDedicatedShelter);
+    const scav = pool.filter((t) => (t.exposure || 'exposed') === 'exposed');
+    const rest = pool.filter((t) => (t.exposure || 'exposed') !== 'exposed');
     pool = [...scav, ...rest];
   }
 
   const count = pool.length >= 3 ? 3 : pool.length;
-  const pois = [];
   for (let i = 0; i < count; i++) {
     const template = pool[i];
     if (!template) continue;
-    pois.push({
-      id: template.id,
-      zone: template.zone,
-      title: template.title,
-      sceneType: template.sceneType,
-      icon: template.icon,
-      risk: template.risk,
-      isDedicatedShelter: Boolean(template.isDedicatedShelter),
-      hasGarage: Boolean(template.hasGarage),
-      tell: template.tell,
-      actions: [...template.actions],
-      traderBias: [...template.traderBias],
-      traderStock: [...template.traderStock],
-      lootPool: [...template.lootPool],
-      defenders: template.defenders.map((d) => ({ ...d })),
-      captureType: template.captureType,
-      clueChance: template.clueChance,
-      scavenged: false,
-      raided: false,
-      rested: false,
-      isLandmark: false,
-    });
+    pois.push(hydrateStopInstance(state, template));
   }
+
+  // Occasionally roll an ephemeral Traveller's Camp (or rare Armored Convoy) in calm weather
+  if (state.surge?.phase !== 'warning' && nextFloat(state) < 0.4) {
+    const useArmored = nextFloat(state) < 0.2;
+    const campTemplate = useArmored
+      ? ARMORED_CONVOY_TEMPLATE
+      : (TRAVELLER_CAMP_TEMPLATES[zone.id] || TRAVELLER_CAMP_TEMPLATES.permafrost);
+    if (campTemplate) {
+      pois.push(hydrateStopInstance(state, campTemplate, { zone: zone.id }));
+    }
+  }
+
   state.world.pois = pois;
   rollAreaRoutes(state);
 }
@@ -147,6 +210,8 @@ export function createInitialState(seed = 1337, backgroundId = 'delivery_rider',
       activeEncounter: null,
       seenEncounters: [],
       landmarkClue: null, // { id, name, zone, areasRemaining }
+      isCityArea: false,
+      travellerDay: 1,
     },
     surge: {
       phase: 'calm', // 'calm' | 'warning'
@@ -177,6 +242,7 @@ export function createInitialState(seed = 1337, backgroundId = 'delivery_rider',
       id: veh.id,
       fuel: veh.maxFuel,
       broken: false,
+      hindrances: [],
     },
     cargo: {
       pockets: {
@@ -214,6 +280,7 @@ export function createInitialState(seed = 1337, backgroundId = 'delivery_rider',
       frontier_folk: 0,
       checkpoint_union: 0,
     },
+    hostility: createInitialHostility(),
     allies: [], // [{ name, hp, maxHp, atk }]
     raid: null,
     capture: null,
@@ -261,6 +328,16 @@ export function validateAndMigrateState(raw) {
   if (!clone.reputation) {
     clone.reputation = { ice_runners: 0, canopy_folk: 0, frontier_folk: 0, checkpoint_union: 0 };
   }
+  if (!clone.hostility || typeof clone.hostility !== 'object') {
+    clone.hostility = createInitialHostility();
+  } else {
+    for (const fid of Object.keys(FACTIONS)) {
+      if (!Number.isFinite(clone.hostility[fid])) clone.hostility[fid] = 0;
+    }
+  }
+  if (!Array.isArray(clone.vehicle.hindrances)) clone.vehicle.hindrances = [];
+  if (clone.world.isCityArea === undefined) clone.world.isCityArea = false;
+  if (!Number.isFinite(clone.world.travellerDay)) clone.world.travellerDay = 1;
   if (!Array.isArray(clone.world.pois) || clone.world.pois.length === 0) {
     buildAreaPois(clone);
   }

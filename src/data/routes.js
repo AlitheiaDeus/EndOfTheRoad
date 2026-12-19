@@ -57,6 +57,17 @@ export const ROUTES = Object.freeze({
     eventPool: ['scavenge', 'roadblock', 'any'],
     desc: 'Boosts chance of scavenge landmarks & urban shelters in the next area.',
   }),
+  city_ward: Object.freeze({
+    id: 'city_ward',
+    name: 'City Approach',
+    timeMult: 1.2,
+    fuelMult: 1.15,
+    isCityRoute: true,
+    scavengeBias: false,
+    eventChance: 0.45,
+    eventPool: ['roadblock', 'convoy', 'any'],
+    desc: 'Rare spur road into a walled City area with extra facilities and sheltered blocks.',
+  }),
   landmark: Object.freeze({
     id: 'landmark',
     name: 'Landmark Route',
@@ -75,3 +86,5 @@ export const ROUTE_POOL = [
   'off_road',
   'city_streets',
 ];
+
+export const RARE_ROUTE_POOL = ['city_ward'];

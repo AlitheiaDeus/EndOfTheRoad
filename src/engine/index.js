@@ -56,12 +56,17 @@ export const ENGINE = Object.freeze({
   useItem: cargo.useItem,
   destroyVehicle: cargo.destroyVehicle,
   pryJammedTrunk: cargo.pryJammedTrunk,
+  repairHindrance: cargo.repairHindrance,
   getBarterValue: cargo.getBarterValue,
   isItemFavored: cargo.isItemFavored,
   executeBarter: cargo.executeBarter,
 
   // World, Routes, Shelters & Story Encounters
   advanceSurgeClock: world.advanceSurgeClock,
+  rigFitsStop: world.rigFitsStop,
+  adjustHostility: world.adjustHostility,
+  expireEphemeralStops: world.expireEphemeralStops,
+  outpostJob: world.outpostJob,
   canDriveForward: world.canDriveForward,
   driveForward: world.driveForward,
   pullOver: world.pullOver,

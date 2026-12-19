@@ -407,13 +407,18 @@ function dispatch(cmd) {
         if (!res.ok) setNotice(res.reason);
         else mutated = true;
       } else if (cmd.action === 'repair') {
-        const idxGo = gameState.cargo.goBag.items.findIndex((i) => i.id === 'scrap_parts');
-        const idxTr = gameState.cargo.trunk.items.findIndex((i) => i.id === 'scrap_parts');
-        const res = idxGo >= 0
-          ? ENGINE.useItem(gameState, 'goBag', idxGo)
-          : idxTr >= 0
-            ? ENGINE.useItem(gameState, 'trunk', idxTr)
-            : { ok: false, reason: 'No scrap parts.' };
+        let res;
+        if (!gameState.vehicle.broken && (gameState.vehicle.hindrances?.length || 0) > 0) {
+          res = ENGINE.repairHindrance(gameState);
+        } else {
+          const idxGo = gameState.cargo.goBag.items.findIndex((i) => i.id === 'scrap_parts');
+          const idxTr = gameState.cargo.trunk.items.findIndex((i) => i.id === 'scrap_parts');
+          res = idxGo >= 0
+            ? ENGINE.useItem(gameState, 'goBag', idxGo)
+            : idxTr >= 0
+              ? ENGINE.useItem(gameState, 'trunk', idxTr)
+              : { ok: false, reason: 'No scrap parts.' };
+        }
         if (!res.ok) setNotice(res.reason);
         else mutated = true;
       } else if (cmd.action === 'pry') {

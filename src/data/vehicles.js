@@ -13,10 +13,51 @@ export const VEHICLE_ORDER = [
   'mauve_camper',
 ];
 
+export const MAX_VEHICLE_HINDRANCES = 3;
+
+export const VEHICLE_HINDRANCES = Object.freeze({
+  permafrost: Object.freeze({
+    two_wheel: ['frozen_ignition', 'glazed_tires'],
+    trike: ['frozen_ignition', 'jammed_tarp'],
+    garage_required: ['frozen_ignition', 'frozen_door', 'cracked_battery'],
+  }),
+  fungal: Object.freeze({
+    two_wheel: ['tangled_chain', 'clogged_intake'],
+    trike: ['tangled_axle', 'caked_bed'],
+    garage_required: ['tangled_undercarriage', 'caked_filter', 'spore_vents'],
+  }),
+  dustbowl: Object.freeze({
+    two_wheel: ['shredded_tyres', 'grit_chain'],
+    trike: ['shredded_tyres', 'buried_bed'],
+    garage_required: ['shredded_tyres', 'caked_radiator', 'buried_axle'],
+  }),
+});
+
+export const HINDRANCE_LABELS = Object.freeze({
+  frozen_ignition: 'Frozen Ignition',
+  frozen_door: 'Frozen Door',
+  glazed_tires: 'Glazed Tires',
+  jammed_tarp: 'Jammed Tarp',
+  cracked_battery: 'Cracked Battery',
+  tangled_chain: 'Tangled Chain',
+  tangled_axle: 'Tangled Axle',
+  tangled_undercarriage: 'Tangled Undercarriage',
+  clogged_intake: 'Clogged Intake',
+  caked_bed: 'Caked Bed',
+  caked_filter: 'Caked Filter',
+  spore_vents: 'Spore-Fouled Vents',
+  shredded_tyres: 'Shredded Tyres',
+  grit_chain: 'Grit-Bound Chain',
+  buried_bed: 'Buried Bed',
+  caked_radiator: 'Caked Radiator',
+  buried_axle: 'Buried Axle',
+});
+
 export const VEHICLES = Object.freeze({
   on_foot: Object.freeze({
     id: 'on_foot',
     name: 'On Foot',
+    sizeTier: 'person',
     pngAsset: null,
     svgAsset: null,
     lengthM: 0.6,
@@ -37,6 +78,7 @@ export const VEHICLES = Object.freeze({
   sunburst_moped: Object.freeze({
     id: 'sunburst_moped',
     name: 'Sunburst Moped',
+    sizeTier: 'two_wheel',
     pngAsset: './assets/png/vehicles/sunburst_moped.png',
     parkedPngAsset: './assets/png/vehicles/sunburst_moped_parked.png',
     svgAsset: './assets/vehicles/moped.svg',
@@ -58,6 +100,7 @@ export const VEHICLES = Object.freeze({
   crimson_tourer: Object.freeze({
     id: 'crimson_tourer',
     name: 'Crimson Tourer',
+    sizeTier: 'two_wheel',
     pngAsset: './assets/png/vehicles/crimson_tourer.png',
     parkedPngAsset: './assets/png/vehicles/crimson_tourer_parked.png',
     svgAsset: './assets/vehicles/bike.svg',
@@ -79,6 +122,7 @@ export const VEHICLES = Object.freeze({
   flatbed_tuktuk: Object.freeze({
     id: 'flatbed_tuktuk',
     name: 'Flatbed Tuk-Tuk',
+    sizeTier: 'trike',
     pngAsset: './assets/png/vehicles/flatbed_tuktuk.png',
     parkedPngAsset: './assets/png/vehicles/flatbed_tuktuk_parked.png',
     svgAsset: './assets/vehicles/rickshaw.svg',
@@ -100,6 +144,7 @@ export const VEHICLES = Object.freeze({
   dusty_commuter: Object.freeze({
     id: 'dusty_commuter',
     name: 'Dusty Commuter',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/dusty_commuter.png',
     parkedPngAsset: './assets/png/vehicles/dusty_commuter_parked.png',
     svgAsset: './assets/vehicles/sedan.svg',
@@ -121,6 +166,7 @@ export const VEHICLES = Object.freeze({
   trail_runner: Object.freeze({
     id: 'trail_runner',
     name: 'Trail Runner',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/trail_runner.png',
     parkedPngAsset: './assets/png/vehicles/trail_runner_parked.png',
     svgAsset: './assets/vehicles/buggy.svg',
@@ -142,6 +188,7 @@ export const VEHICLES = Object.freeze({
   nomad_van: Object.freeze({
     id: 'nomad_van',
     name: 'Nomad Van',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/nomad_van.png',
     parkedPngAsset: './assets/png/vehicles/nomad_van_parked.png',
     svgAsset: './assets/vehicles/minivan.svg',
@@ -163,6 +210,7 @@ export const VEHICLES = Object.freeze({
   sandstorm_hauler: Object.freeze({
     id: 'sandstorm_hauler',
     name: 'Sandstorm Hauler',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/sandstorm_hauler.png',
     parkedPngAsset: './assets/png/vehicles/sandstorm_hauler_parked.png',
     svgAsset: './assets/vehicles/truck.svg',
@@ -184,6 +232,7 @@ export const VEHICLES = Object.freeze({
   patchwork_freighter: Object.freeze({
     id: 'patchwork_freighter',
     name: 'Patchwork Freighter',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/patchwork_freighter.png',
     parkedPngAsset: './assets/png/vehicles/patchwork_freighter_parked.png',
     svgAsset: './assets/vehicles/truck.svg',
@@ -205,6 +254,7 @@ export const VEHICLES = Object.freeze({
   mauve_camper: Object.freeze({
     id: 'mauve_camper',
     name: 'Mauve Camper',
+    sizeTier: 'garage_required',
     pngAsset: './assets/png/vehicles/mauve_camper.png',
     parkedPngAsset: './assets/png/vehicles/mauve_camper_parked.png',
     svgAsset: './assets/vehicles/rv.svg',

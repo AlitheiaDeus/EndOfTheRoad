@@ -6,6 +6,7 @@
 import { CONFIG } from '../config.js';
 import { ITEMS } from '../data/items.js';
 import { VEHICLES } from '../data/vehicles.js';
+import { FACTIONS } from '../data/factions.js';
 import { ZONES } from '../data/zones.js';
 import {
   applyTimeTick,
@@ -604,6 +605,7 @@ export function destroyVehicle(state, reason = 'Vehicle wrecked beyond repair.')
     id: fallback.id,
     fuel: 0,
     broken: false,
+    hindrances: [],
   };
   state.cargo.trunk = { cols: 0, rows: 0, items: [] };
   addLog(state, 'trauma', `${reason} Abandoned ${prevVeh.name}; continuing on foot.`);
@@ -628,11 +630,52 @@ export function pryJammedTrunk(state) {
   return { ok: true, moved };
 }
 
+export function repairHindrance(state, options = {}) {
+  const hindrances = Array.isArray(state.vehicle?.hindrances) ? state.vehicle.hindrances : [];
+  if (state.vehicle?.id === 'on_foot' || hindrances.length === 0) {
+    return { ok: false, reason: 'No vehicle hindrances to clear.' };
+  }
+  if (!options.free) {
+    // Consume 1 scrap_parts from pockets, goBag, or trunk
+    let removed = false;
+    for (const container of ['pockets', 'goBag', 'trunk']) {
+      const grid = resolveGrid(state, container)?.grid;
+      if (!grid?.items) continue;
+      const idx = grid.items.findIndex((entry) => entry.id === 'scrap_parts');
+      if (idx >= 0) {
+        grid.items.splice(idx, 1);
+        removed = true;
+        break;
+      }
+    }
+    if (!removed) {
+      return { ok: false, reason: 'Need Scrap Parts to clear a hindrance.' };
+    }
+  }
+  const cleared = hindrances.shift();
+  state.vehicle.hindrances = hindrances;
+  if (state.vehicle.broken && hindrances.length === 0) {
+    state.vehicle.broken = false;
+  }
+  addLog(state, 'travel', `Cleared rig hindrance: ${cleared}.`);
+  return { ok: true, cleared, remaining: hindrances.length };
+}
+
+function getFavoredTagSet(state, stop) {
+  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
+  const factionFavored = stop?.factionId ? (FACTIONS[stop.factionId]?.barterFavored || []) : [];
+  if (stop?.factionId === 'travellers') {
+    // Travellers value different goods than settled communities
+    return new Set([...factionFavored, ...(stop?.traderBias || [])]);
+  }
+  return new Set([...(zone.barterFavored || []), ...factionFavored, ...(stop?.traderBias || [])]);
+}
+
 export function getBarterValue(state, itemId, side = 'player', stop = null) {
   const item = ITEMS[itemId];
   if (!item) return 0;
   const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-  const favoredSet = new Set([...(zone.barterFavored || []), ...(stop?.traderBias || [])]);
+  const favoredSet = getFavoredTagSet(state, stop);
   const hasFavoredTag = item.tags?.some((t) => favoredSet.has(t));
   const zoneMult = hasFavoredTag ? zone.barterMult : 1.0;
 
@@ -648,8 +691,7 @@ export function getBarterValue(state, itemId, side = 'player', stop = null) {
 export function isItemFavored(state, itemId, stop = null) {
   const item = ITEMS[itemId];
   if (!item) return false;
-  const zone = ZONES[state.world.zoneId] || ZONES.permafrost;
-  const favoredSet = new Set([...(zone.barterFavored || []), ...(stop?.traderBias || [])]);
+  const favoredSet = getFavoredTagSet(state, stop);
   return Boolean(item.tags?.some((t) => favoredSet.has(t)));
 }
 
