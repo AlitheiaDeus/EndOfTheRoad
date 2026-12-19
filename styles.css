@@ -494,6 +494,23 @@ html, body {
   border-color: var(--accent-amber);
 }
 
+.poi-card.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.poi-card.is-clickable:hover:not(.is-disabled),
+.poi-card.is-clickable:focus-visible:not(.is-disabled) {
+  border-color: var(--accent-amber);
+  background: #23281f;
+  outline: none;
+}
+
+.poi-card.is-clickable.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .poi-head {
   display: flex;
   align-items: center;
@@ -644,6 +661,18 @@ html, body {
 
 .fighter-card.is-dead {
   opacity: 0.35;
+}
+
+.fighter-card.is-clickable {
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.fighter-card.is-clickable:hover,
+.fighter-card.is-clickable:focus-visible {
+  border-color: var(--accent-amber);
+  background: #23281f;
+  outline: none;
 }
 
 .hp-bar {

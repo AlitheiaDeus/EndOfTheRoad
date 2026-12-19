@@ -208,7 +208,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
       ? `<span class="badge-tier is-evolved">${poi.hasGarage ? 'SHELTER + GARAGE' : 'SHELTER (NO GARAGE)'}</span>`
       : `<span class="badge-tier">EXPOSED · ${poi.risk.toUpperCase()}</span>`;
     return `
-      <div class="poi-card ${poi.isLandmark ? 'is-landmark' : ''}">
+      <div class="poi-card is-clickable ${poi.isLandmark ? 'is-landmark' : ''}" role="button" tabindex="0" data-pull="${idx}">
         <div>
           <div class="poi-head">
             <span class="poi-title">${iconSvg(poi.icon)}${poi.title}</span>
@@ -216,7 +216,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
           </div>
           <p class="poi-tell">${poi.tell}</p>
         </div>
-        <button type="button" class="dossier-btn btn-sm" data-pull="${idx}">PULL OVER</button>
+        <button type="button" class="dossier-btn btn-sm" tabindex="-1">PULL OVER</button>
       </div>
     `;
   }).join('');
@@ -236,7 +236,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
 
   const areaLeft = state.world.areaSalvageLoot?.length || 0;
   const scavengeCardHtml = `
-    <div class="poi-card">
+    <div class="poi-card is-clickable" role="button" tabindex="0" data-road-act="scavenge">
       <div>
         <div class="poi-head">
           <span class="poi-title">${iconSvg('wrench')}SCAVENGE SHOULDER</span>
@@ -244,7 +244,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
         </div>
         <p class="poi-tell">Comb roadside wrecks and ditches for supplies or salvage.</p>
       </div>
-      <button type="button" class="dossier-btn btn-sm" data-road-act="scavenge">${areaLeft > 0 ? `OPEN SALVAGE (${areaLeft} LEFT)` : 'SCAVENGE (35m)'}</button>
+      <button type="button" class="dossier-btn btn-sm" tabindex="-1">${areaLeft > 0 ? `OPEN SALVAGE (${areaLeft} LEFT)` : 'SCAVENGE (35m)'}</button>
     </div>
   `;
 
@@ -258,7 +258,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
     const ok = offroadOk && !state.vehicle.broken && hasFuel;
     const costLabel = veh.maxFuel <= 0 ? `${mins}m · -${veh.pedalCh1PerArea} STAM` : `${mins}m · -${fuelNeed} FUEL`;
     return `
-      <div class="poi-card">
+      <div class="poi-card is-clickable ${ok ? '' : 'is-disabled'}" role="button" tabindex="${ok ? '0' : '-1'}" aria-disabled="${ok ? 'false' : 'true'}" ${ok ? `data-route-drive="${r.id}"` : ''}>
         <div>
           <div class="poi-head">
             <span class="poi-title">${iconSvg('road')}${r.name.toUpperCase()}</span>
@@ -266,7 +266,7 @@ function renderCruiseDeck(el, state, banner, dispatch) {
           </div>
           <p class="poi-tell">${r.desc}</p>
         </div>
-        <button type="button" class="dossier-btn btn-sm ${ok ? 'btn-primary' : ''}" data-route-drive="${r.id}" ${ok ? '' : 'disabled'}>
+        <button type="button" class="dossier-btn btn-sm ${ok ? 'btn-primary' : ''}" tabindex="-1" ${ok ? '' : 'disabled'}>
           ${!offroadOk ? 'NEEDS OFF-ROAD RIG' : !hasFuel ? 'LOW FUEL' : state.vehicle.broken ? 'RIG BROKEN' : `TAKE ${r.name.toUpperCase()}`}
         </button>
       </div>
@@ -289,12 +289,24 @@ function renderCruiseDeck(el, state, banner, dispatch) {
     </div>
   `;
 
-  el.querySelectorAll('[data-pull]').forEach((btn) => {
-    btn.addEventListener('click', () => dispatch({ type: 'pullOver', index: Number(btn.dataset.pull) }));
+  const bindCardTrigger = (card, handler) => {
+    card.addEventListener('click', handler);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handler();
+      }
+    });
+  };
+  el.querySelectorAll('[data-pull]').forEach((card) => {
+    bindCardTrigger(card, () => dispatch({ type: 'pullOver', index: Number(card.dataset.pull) }));
   });
-  el.querySelector('[data-road-act="scavenge"]')?.addEventListener('click', () => dispatch({ type: 'scavengeRoad' }));
-  el.querySelectorAll('[data-route-drive]').forEach((btn) => {
-    btn.addEventListener('click', () => dispatch({ type: 'driveForward', routeId: btn.dataset.routeDrive }));
+  const scavengeCard = el.querySelector('[data-road-act="scavenge"]');
+  if (scavengeCard) {
+    bindCardTrigger(scavengeCard, () => dispatch({ type: 'scavengeRoad' }));
+  }
+  el.querySelectorAll('[data-route-drive]').forEach((card) => {
+    bindCardTrigger(card, () => dispatch({ type: 'driveForward', routeId: card.dataset.routeDrive }));
   });
 }
 
@@ -563,14 +575,15 @@ function renderRaidDeck(el, state, banner, dispatch) {
     const dead = e.hp <= 0;
     const isAct = e.uid === raid.activeEnemyUid;
     const pct = Math.round((e.hp / e.maxHp) * 100);
+    const selectable = !dead && !activeEnemy;
     return `
-      <div class="fighter-card ${isAct ? 'is-active' : ''} ${dead ? 'is-dead' : ''}">
+      <div class="fighter-card ${isAct ? 'is-active' : ''} ${dead ? 'is-dead' : ''} ${selectable ? 'is-clickable' : ''}" ${selectable ? `role="button" tabindex="0" data-pick-foe="${e.uid}"` : ''}>
         <div style="display:flex;justify-content:space-between;font-size:0.74rem;font-weight:700;">
           <span>${e.name}</span>
           <span>${e.hp}/${e.maxHp}</span>
         </div>
         <div class="hp-bar"><div class="hp-fill" style="width:${pct}%"></div></div>
-        ${!dead && !activeEnemy ? `<button type="button" class="dossier-btn btn-sm btn-primary" data-pick-foe="${e.uid}">DUEL 1v1</button>` : ''}
+        ${selectable ? `<button type="button" class="dossier-btn btn-sm btn-primary" tabindex="-1">DUEL 1v1</button>` : ''}
       </div>
     `;
   }).join('');
@@ -610,8 +623,15 @@ function renderRaidDeck(el, state, banner, dispatch) {
     </div>
   `;
 
-  el.querySelectorAll('[data-pick-foe]').forEach((b) => {
-    b.addEventListener('click', () => dispatch({ type: 'selectDuelTarget', uid: Number(b.dataset.pickFoe) }));
+  el.querySelectorAll('[data-pick-foe]').forEach((card) => {
+    const pick = () => dispatch({ type: 'selectDuelTarget', uid: Number(card.dataset.pickFoe) });
+    card.addEventListener('click', pick);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        pick();
+      }
+    });
   });
   el.querySelectorAll('[data-raid-act]').forEach((b) => {
     b.addEventListener('click', () => dispatch({ type: 'raidTurn', action: b.dataset.raidAct }));
