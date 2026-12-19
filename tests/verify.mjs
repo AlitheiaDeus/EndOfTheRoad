@@ -467,4 +467,38 @@ function assertFiniteState(state, context) {
   console.log('PASS 14: Orthogonal Stop Matrix, Hindrances, Ephemeral Camps, Factions & City Ward');
 }
 
+// 15. Dev Scene Injector (buildDevScene)
+{
+  const sCity = ENGINE.buildDevScene({ zone: 'dustbowl', stop: 'city', surge: 'warning', time: '22:00' });
+  assert.equal(sCity.state.world.zoneId, 'dustbowl');
+  assert.equal(sCity.state.world.isCityArea, true);
+  assert.equal(sCity.state.surge.phase, 'warning');
+  assert.equal(sCity.state.clock.totalMinutes, 22 * 60);
+  assert.equal(sCity.uiOverrides.menuOpen, false);
+
+  const sCamp = ENGINE.buildDevScene({
+    zone: 'permafrost',
+    stop: 'traveller_camp',
+    vehicle: 'dusty_commuter',
+    hindrances: 2,
+    hostile: true,
+    modal: 'rig',
+  });
+  assert.equal(sCamp.state.mode, 'stop');
+  assert.equal(sCamp.state.world.currentStop.ephemeral, true);
+  assert.equal(sCamp.state.world.currentStop.hostile, true);
+  assert.equal(sCamp.state.vehicle.hindrances.length, 2);
+  assert.equal(sCamp.uiOverrides.activeModal, 'rig');
+
+  const sArmored = ENGINE.buildDevScene({ zone: 'fungal', stop: 'armored_convoy' });
+  assert.equal(sArmored.state.world.currentStop.survivesSurge, true);
+
+  for (const mode of ['cruise', 'encounter', 'raid', 'capture', 'checkpoint', 'ending']) {
+    const built = ENGINE.buildDevScene({ mode, zone: 'permafrost' });
+    assert.equal(built.state.mode, mode, `dev scene mode ${mode}`);
+  }
+
+  console.log('PASS 15: Dev Scene Injector presets & edge cases');
+}
+
 console.log('ALL VERIFICATION CHECKS PASSED');

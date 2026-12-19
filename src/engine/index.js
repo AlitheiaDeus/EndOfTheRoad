@@ -3,6 +3,7 @@
  */
 import * as cargo from './cargo.js';
 import * as channels from './channels.js';
+import * as devScene from './dev_scene.js';
 import * as raid from './raid.js';
 import * as rng from './rng.js';
 import * as state from './state.js';
@@ -93,4 +94,7 @@ export const ENGINE = Object.freeze({
   selectDuelTarget: raid.selectDuelTarget,
   raidTurn: raid.raidTurn,
   resolveCapture: raid.resolveCapture,
+
+  // Dev Scene Injector (zero-DOM)
+  buildDevScene: devScene.buildDevScene,
 });

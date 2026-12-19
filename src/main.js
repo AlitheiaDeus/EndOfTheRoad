@@ -44,7 +44,14 @@ const uiState = {
   openBagRefs: [],
   inspectedItem: null,
   notice: '',
+  devMode: false,
+  devOpen: false,
+  devTab: 'scene',
+  devPreviewHour: 12,
+  devSpec: null,
 };
+
+let devPanelRenderer = null;
 
 let saveTimer = null;
 let stageRenderer = null;
@@ -67,6 +74,7 @@ async function loadAutosave() {
 }
 
 function scheduleAutosave() {
+  if (uiState.devMode) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     persistAutosave();
@@ -74,6 +82,7 @@ function scheduleAutosave() {
 }
 
 async function persistAutosave() {
+  if (uiState.devMode) return;
   try {
     await fetch('/api/autosave', {
       method: 'POST',
@@ -86,10 +95,12 @@ async function persistAutosave() {
 }
 
 async function clearAutosaveAndReset() {
-  try {
-    await fetch('/api/autosave', { method: 'DELETE' });
-  } catch {
-    // Ignore
+  if (!uiState.devMode) {
+    try {
+      await fetch('/api/autosave', { method: 'DELETE' });
+    } catch {
+      // Ignore
+    }
   }
   gameState = ENGINE.createInitialState(Date.now() & 0xffffff);
   uiState.activeModal = null;
@@ -498,6 +509,32 @@ function dispatch(cmd) {
       mutated = true;
       break;
 
+    case 'devTogglePanel':
+      uiState.devOpen = !uiState.devOpen;
+      break;
+
+    case 'devSetTab':
+      uiState.devTab = cmd.tab || 'scene';
+      break;
+
+    case 'devSetPreviewHour':
+      uiState.devPreviewHour = Number(cmd.hour ?? 12);
+      break;
+
+    case 'devApplyScene': {
+      const built = ENGINE.buildDevScene(cmd.spec || {});
+      gameState = built.state;
+      uiState.devSpec = { ...(cmd.spec || {}) };
+      uiState.menuOpen = false;
+      uiState.activeModal = built.uiOverrides.activeModal;
+      uiState.barterPlayerKeys.clear();
+      uiState.barterTraderIndices.clear();
+      uiState.shelterOfferKeys.clear();
+      uiState.cpTariffKeys.clear();
+      uiState.stopSubView = gameState.world.currentStop?.order === 'wild' ? 'info' : 'shelter';
+      break;
+    }
+
     case 'resetRun':
       hasSavedRun = false;
       clearAutosaveAndReset();
@@ -517,6 +554,9 @@ function renderAll() {
   renderHud(gameState);
   renderModals(gameState, uiState, dispatch);
   renderTitleMenu(gameState, uiState, hasSavedRun, dispatch);
+  if (uiState.devMode && devPanelRenderer) {
+    devPanelRenderer(gameState, uiState, dispatch);
+  }
 }
 
 function bindGlobalControls() {
@@ -546,8 +586,50 @@ function bindGlobalControls() {
   });
 }
 
+async function readDevConfig() {
+  const params = new URLSearchParams(window.location.search);
+  let serverDev = false;
+  let serverScene = {};
+  try {
+    const res = await fetch('/api/config', { cache: 'no-store' });
+    if (res.ok) {
+      const cfg = await res.json();
+      serverDev = Boolean(cfg.dev);
+      serverScene = cfg.scene && typeof cfg.scene === 'object' ? cfg.scene : {};
+    }
+  } catch {
+    // Ignore config errors
+  }
+  const urlDev = params.get('dev') === '1';
+  if (!serverDev && !urlDev) return { dev: false, scene: {} };
+  const merged = { ...serverScene };
+  for (const key of ['zone', 'mode', 'stop', 'vehicle', 'bg', 'surge', 'time', 'encounter', 'modal']) {
+    const v = params.get(key);
+    if (v) merged[key] = v;
+  }
+  if (params.get('hostile') === '1') merged.hostile = true;
+  if (params.get('hindrances') !== null) merged.hindrances = Number(params.get('hindrances'));
+  if (params.get('assetSheet') === '1') merged.assetSheet = true;
+  if (params.get('openDrawer') === '1') merged.openDrawer = true;
+  return { dev: true, scene: merged };
+}
+
 async function boot() {
-  await loadAutosave();
+  const devCfg = await readDevConfig();
+  if (devCfg.dev) {
+    uiState.devMode = true;
+    const built = ENGINE.buildDevScene(devCfg.scene);
+    gameState = built.state;
+    uiState.devSpec = { ...devCfg.scene };
+    uiState.menuOpen = false;
+    uiState.activeModal = built.uiOverrides.activeModal;
+    uiState.devTab = built.uiOverrides.devTab;
+    uiState.devOpen = built.uiOverrides.devOpen;
+    const mod = await import('./ui/dev_panel.js');
+    devPanelRenderer = mod.renderDevPanel;
+  } else {
+    await loadAutosave();
+  }
   bindTooltipPortal();
   bindGlobalControls();
 

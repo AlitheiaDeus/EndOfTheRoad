@@ -9,13 +9,15 @@ import json
 import os
 from pathlib import Path
 import sys
+from urllib.parse import urlencode
 import webbrowser
 
 
 class MyLongDriveHandler(SimpleHTTPRequestHandler):
-    """Static file handler with no-store caching, atomic autosave API, and --dev config."""
+    """Static file handler with no-store caching, atomic autosave API, and --dev scene config."""
 
     dev_mode: bool = False
+    dev_scene: dict[str, object] = {}
     save_file: Path = Path(".save/autosave.json")
 
     extensions_map = {
@@ -45,7 +47,7 @@ class MyLongDriveHandler(SimpleHTTPRequestHandler):
     def do_GET(self) -> None:
         path_only = self.path.split("?", 1)[0]
         if path_only == "/api/config":
-            self._send_json(200, {"dev": bool(self.dev_mode)})
+            self._send_json(200, {"dev": bool(self.dev_mode), "scene": self.dev_scene if self.dev_mode else {}})
             return
         if path_only == "/api/autosave":
             if self.save_file.exists():
@@ -114,27 +116,63 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dev",
         action="store_true",
-        help="Enable Dev Gallery (/dev_gallery.html) and asset/loot inspector.",
+        help="Enable in-game Dev Drawer, animated Asset Sheet, and CLI scene injection (autosave disabled).",
     )
+    parser.add_argument("--zone", choices=["permafrost", "fungal", "dustbowl"], help="Dev scene zone.")
+    parser.add_argument(
+        "--mode",
+        choices=["cruise", "stop", "encounter", "raid", "capture", "checkpoint", "ending"],
+        help="Dev scene mode.",
+    )
+    parser.add_argument("--stop", help="Dev scene stop id, or traveller_camp / armored_convoy / city.")
+    parser.add_argument("--vehicle", help="Dev scene vehicle id (or on_foot).")
+    parser.add_argument("--bg", help="Dev scene background id.")
+    parser.add_argument("--surge", choices=["calm", "warning"], help="Dev scene surge phase.")
+    parser.add_argument("--time", help="Dev scene clock time (HH:MM, e.g. 22:00).")
+    parser.add_argument("--hostile", action="store_true", help="Flag injected stop faction as hostile.")
+    parser.add_argument("--hindrances", type=int, choices=[0, 1, 2, 3], help="Pre-populate rig hindrances (0-3).")
+    parser.add_argument("--encounter", help="Dev scene encounter id.")
+    parser.add_argument("--modal", choices=["gear", "rig", "save"], help="Auto-open modal on load.")
+    parser.add_argument("--asset-sheet", action="store_true", help="Open directly on the animated Asset Sheet tab.")
     args = parser.parse_args(argv)
+
+    scene_spec: dict[str, object] = {}
+    if args.dev:
+        for key in ("zone", "mode", "stop", "vehicle", "bg", "surge", "time", "encounter", "modal"):
+            val = getattr(args, key, None)
+            if val:
+                scene_spec[key] = val
+        if args.hostile:
+            scene_spec["hostile"] = True
+        if args.hindrances is not None:
+            scene_spec["hindrances"] = int(args.hindrances)
+        if args.asset_sheet:
+            scene_spec["assetSheet"] = True
 
     root = Path(__file__).resolve().parent
     save_path = root / ".save" / "autosave.json"
 
     class BoundHandler(MyLongDriveHandler):
         dev_mode = bool(args.dev)
+        dev_scene = scene_spec
         save_file = save_path
 
     handler_cls = partial(BoundHandler, directory=str(root))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     port = server.server_address[1]
     url = f"http://127.0.0.1:{port}/"
-
-    print(url, flush=True)
+    launch_url = url
     if args.dev:
-        sys.stderr.write(f"[serve] Dev Gallery enabled: {url}dev_gallery.html\n")
+        qp: dict[str, str] = {"dev": "1"}
+        for k, v in scene_spec.items():
+            qp[k] = "1" if v is True else str(v)
+        launch_url = f"{url}?{urlencode(qp)}"
+
+    print(launch_url if args.dev else url, flush=True)
+    if args.dev:
+        sys.stderr.write(f"[serve] Dev Mode enabled (autosave disabled): {launch_url}\n")
     if not args.no_open:
-        webbrowser.open(f"{url}dev_gallery.html" if args.dev else url)
+        webbrowser.open(launch_url)
 
     try:
         server.serve_forever()
