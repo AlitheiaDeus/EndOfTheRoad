@@ -27,6 +27,100 @@ const PAPERDOLL_FILES = [
 
 let previewRafId = null;
 let previewRenderers = [];
+let calState = null;
+
+function ensureCalState() {
+  if (calState) return calState;
+  const widths = {};
+  const xs = { survivor: 24 };
+  const ys = { survivor: 0 };
+  const visible = { survivor: true };
+  let xCursor = 100;
+  for (const vid of VEHICLE_ORDER) {
+    widths[vid] = VEHICLES[vid].widthPx;
+    xs[vid] = xCursor;
+    ys[vid] = 0;
+    visible[vid] = vid === 'sunburst_moped' || vid === 'dusty_commuter' || vid === 'flatbed_tuktuk' || vid === 'mauve_camper';
+    xCursor += Math.round(VEHICLES[vid].widthPx * 0.44) + 18;
+  }
+  calState = {
+    mode: 'driving', // 'driving' | 'parked'
+    opacity: 0.9,
+    scaleFactor: 0.44, // matches StageRenderer (1m = 44px)
+    survivorH: 60,
+    widths,
+    xs,
+    ys,
+    visible,
+    zOrder: ['survivor', ...VEHICLE_ORDER],
+  };
+  return calState;
+}
+
+function buildScaleJson(cs) {
+  const out = {};
+  for (const vid of VEHICLE_ORDER) {
+    out[vid] = { widthPx: Math.round(cs.widths[vid]) };
+  }
+  return JSON.stringify(out, null, 2);
+}
+
+function renderScaleCalibrator(cs) {
+  const items = cs.zOrder.map((id) => {
+    if (!cs.visible[id]) return '';
+    if (id === 'survivor') {
+      return `
+        <div class="cal-sprite is-survivor" data-cal-drag="survivor" style="left:${cs.xs.survivor}px;bottom:${26 + (cs.ys.survivor || 0)}px;height:${cs.survivorH}px;opacity:${cs.opacity};">
+          <img src="./assets/png/characters/survivor_idle.png" alt="Survivor" draggable="false">
+          <span class="cal-tag">SURVIVOR (${cs.survivorH}px)</span>
+        </div>
+      `;
+    }
+    const v = VEHICLES[id];
+    const src = cs.mode === 'parked' ? (v.parkedPngAsset || v.pngAsset) : v.pngAsset;
+    const drawW = Math.round(cs.widths[id] * cs.scaleFactor);
+    return `
+      <div class="cal-sprite" data-cal-drag="${id}" style="left:${cs.xs[id]}px;bottom:${26 + (cs.ys[id] || 0)}px;width:${drawW}px;opacity:${cs.opacity};">
+        <img src="${src}" alt="${v.name}" draggable="false">
+        <span class="cal-tag">${v.name} (${cs.widths[id]}px)</span>
+      </div>
+    `;
+  }).join('');
+
+  const rows = VEHICLE_ORDER.map((vid) => {
+    const v = VEHICLES[vid];
+    return `
+      <div class="cal-row">
+        <label class="cal-vis"><input type="checkbox" data-cal-vis="${vid}" ${cs.visible[vid] ? 'checked' : ''}><span>${v.name}</span></label>
+        <input type="range" min="80" max="600" step="1" value="${cs.widths[vid]}" data-cal-width="${vid}">
+        <span class="cal-val" data-cal-val="${vid}">${cs.widths[vid]}px (${(cs.widths[vid] / 100).toFixed(2)}m)</span>
+      </div>
+    `;
+  }).join('');
+
+  const rulerMarks = Array.from({ length: 14 }, (_, m) => `<div class="cal-tick" style="left:${m * 100 * cs.scaleFactor}px;"><span>${m}m</span></div>`).join('');
+
+  return `
+    <div class="dev-asset-controls">
+      <button type="button" class="dossier-btn btn-sm ${cs.mode === 'driving' ? 'btn-primary' : ''}" data-cal-mode="driving">DRIVING PNG</button>
+      <button type="button" class="dossier-btn btn-sm ${cs.mode === 'parked' ? 'btn-primary' : ''}" data-cal-mode="parked">PARKED PNG</button>
+      <label class="dev-inline-range"><span>Opacity</span><input type="range" min="0.25" max="1" step="0.05" value="${cs.opacity}" id="cal-opacity"></label>
+      <label class="dev-inline-range"><span>Survivor H</span><input type="range" min="36" max="110" step="1" value="${cs.survivorH}" id="cal-surv-h"><span id="cal-surv-val">${cs.survivorH}px</span></label>
+      <button type="button" class="dossier-btn btn-sm" data-cal-act="show-all">SHOW ALL</button>
+      <button type="button" class="dossier-btn btn-sm" data-cal-act="snap-ground">SNAP GROUND</button>
+      <button type="button" class="dossier-btn btn-sm" data-cal-act="reset">RESET</button>
+      <button type="button" class="dossier-btn btn-sm btn-primary" data-cal-act="copy-json">COPY SCALE JSON</button>
+    </div>
+    <div class="cal-stage" id="cal-stage">
+      <div class="cal-ruler">${rulerMarks}</div>
+      <div class="cal-ground"></div>
+      ${items}
+    </div>
+    <div class="muted-note" style="font-size:0.7rem;">Drag any sprite freely in X &amp; Y to overlap heads or wheels. Click to bring to front; use SNAP GROUND to re-align tires.</div>
+    <div class="cal-controls">${rows}</div>
+    <pre class="dev-cli-box" id="cal-json-out">${buildScaleJson(cs)}</pre>
+  `;
+}
 
 function stopPreviewAnimations() {
   if (previewRafId !== null) {
@@ -36,7 +130,7 @@ function stopPreviewAnimations() {
   previewRenderers = [];
 }
 
-function startPreviewAnimations(root, baseState) {
+function startPreviewAnimations(root, baseState, previewVehicleId) {
   stopPreviewAnimations();
   const canvases = Array.from(root.querySelectorAll('canvas[data-dev-zone-canvas]'));
   if (canvases.length === 0) return;
@@ -56,7 +150,7 @@ function startPreviewAnimations(root, baseState) {
       },
       vehicle: {
         ...baseState.vehicle,
-        id: baseState.vehicle?.id || 'sunburst_moped',
+        id: previewVehicleId || baseState.vehicle?.id || 'sunburst_moped',
       },
     };
     return { renderer: new StageRenderer(canvas), fakeState };
@@ -93,7 +187,7 @@ function buildCliCommand(spec) {
   return parts.join(' ');
 }
 
-function renderSceneForm(state, spec) {
+function renderSceneForm(state, spec, canGoBack) {
   const zoneOpts = ZONE_ORDER.map((z) => `<option value="${z}" ${spec.zone === z ? 'selected' : ''}>${ZONES[z].name}</option>`).join('');
   const modeOpts = ['cruise', 'stop', 'encounter', 'raid', 'capture', 'checkpoint', 'ending']
     .map((m) => `<option value="${m}" ${spec.mode === m ? 'selected' : ''}>${m.toUpperCase()}</option>`).join('');
@@ -141,14 +235,17 @@ function renderSceneForm(state, spec) {
       <label class="dev-check-row"><input id="dev-hostile" type="checkbox" ${spec.hostile ? 'checked' : ''}><span>Force faction hostile</span></label>
     </div>
     <div class="dev-actions">
-      <button type="button" class="dossier-btn btn-sm btn-primary" data-dev-act="apply">APPLY SCENE</button>
+      <button type="button" class="dossier-btn btn-sm btn-primary" data-dev-act="apply">APPLY &amp; VIEW SCENE</button>
+      ${canGoBack ? `<button type="button" class="dossier-btn btn-sm" data-dev-act="back">← BACK TO PREVIOUS</button>` : ''}
       <button type="button" class="dossier-btn btn-sm" data-dev-act="copy-cli">COPY CLI COMMAND</button>
     </div>
     <code class="dev-cli-box" id="dev-cli-preview">${cli}</code>
   `;
 }
 
-function renderAssetSheet(hour) {
+function renderAssetSheet(hour, previewVehicleId) {
+  const vehOpts = ['on_foot', ...VEHICLE_ORDER]
+    .map((v) => `<option value="${v}" ${previewVehicleId === v ? 'selected' : ''}>${VEHICLES[v]?.name || v}</option>`).join('');
   const mountainCards = ZONE_ORDER.map((z) => `
     <div class="dev-stage-card">
       <div class="dev-asset-label">${ZONES[z].name} · Rolling Mountains (Live Canvas · ${String(hour).padStart(2, '0')}:00)</div>
@@ -218,6 +315,8 @@ function renderAssetSheet(hour) {
       <button type="button" class="dossier-btn btn-sm ${hour === 12 ? 'btn-primary' : ''}" data-dev-hour="12">DAY</button>
       <button type="button" class="dossier-btn btn-sm ${hour === 18 ? 'btn-primary' : ''}" data-dev-hour="18">DUSK</button>
       <button type="button" class="dossier-btn btn-sm ${hour === 23 ? 'btn-primary' : ''}" data-dev-hour="23">NIGHT</button>
+      <span class="dev-asset-label" style="margin-left:10px;">Rig:</span>
+      <select id="dev-preview-vehicle" class="dev-inline-select">${vehOpts}</select>
     </div>
 
     <div class="dev-section-title">Animated Stage Backdrops &amp; Rolling Mountains</div>
@@ -268,6 +367,8 @@ export function renderDevPanel(state, uiState, dispatch) {
 
   const tab = uiState.devTab || 'scene';
   const hour = Number(uiState.devPreviewHour ?? 12);
+  const previewVehicleId = uiState.devPreviewVehicle || state.vehicle?.id || 'sunburst_moped';
+  const canGoBack = Array.isArray(uiState.devHistory) && uiState.devHistory.length > 0;
   const spec = uiState.devSpec || {
     zone: state.world.zoneId,
     mode: state.mode,
@@ -287,11 +388,12 @@ export function renderDevPanel(state, uiState, dispatch) {
       <div class="dev-tabs">
         <button type="button" class="dossier-btn btn-sm ${tab === 'scene' ? 'btn-primary' : ''}" data-dev-tab="scene">SCENE INJECTOR</button>
         <button type="button" class="dossier-btn btn-sm ${tab === 'assets' ? 'btn-primary' : ''}" data-dev-tab="assets">ASSET SHEET</button>
+        <button type="button" class="dossier-btn btn-sm ${tab === 'scale' ? 'btn-primary' : ''}" data-dev-tab="scale">SCALE CALIBRATOR</button>
       </div>
       <button type="button" class="dossier-btn btn-sm" data-dev-close>CLOSE</button>
     </div>
     <div class="dev-drawer-body">
-      ${tab === 'assets' ? renderAssetSheet(hour) : renderSceneForm(state, spec)}
+      ${tab === 'assets' ? renderAssetSheet(hour, previewVehicleId) : tab === 'scale' ? renderScaleCalibrator(ensureCalState()) : renderSceneForm(state, spec, canGoBack)}
     </div>
   `;
 
@@ -327,7 +429,10 @@ export function renderDevPanel(state, uiState, dispatch) {
       el.addEventListener('input', updatePreview);
     });
     drawer.querySelector('[data-dev-act="apply"]')?.addEventListener('click', () => {
-      dispatch({ type: 'devApplyScene', spec: readSpec() });
+      dispatch({ type: 'devApplyScene', spec: readSpec(), closeDrawer: true });
+    });
+    drawer.querySelector('[data-dev-act="back"]')?.addEventListener('click', () => {
+      dispatch({ type: 'devGoBack' });
     });
     drawer.querySelector('[data-dev-act="copy-cli"]')?.addEventListener('click', () => {
       const cmd = buildCliCommand(readSpec());
@@ -335,7 +440,97 @@ export function renderDevPanel(state, uiState, dispatch) {
       const box = drawer.querySelector('#dev-cli-preview');
       if (box) box.textContent = `Copied: ${cmd}`;
     });
+  } else if (tab === 'scale') {
+    stopPreviewAnimations();
+    const cs = ensureCalState();
+    const rerender = () => renderDevPanel(state, uiState, dispatch);
+    drawer.querySelectorAll('[data-cal-mode]').forEach((b) => {
+      b.addEventListener('click', () => { cs.mode = b.dataset.calMode; rerender(); });
+    });
+    drawer.querySelector('[data-cal-act="show-all"]')?.addEventListener('click', () => {
+      cs.visible.survivor = true;
+      for (const vid of VEHICLE_ORDER) cs.visible[vid] = true;
+      rerender();
+    });
+    drawer.querySelector('[data-cal-act="snap-ground"]')?.addEventListener('click', () => {
+      cs.ys.survivor = 0;
+      for (const vid of VEHICLE_ORDER) cs.ys[vid] = 0;
+      rerender();
+    });
+    drawer.querySelector('[data-cal-act="reset"]')?.addEventListener('click', () => {
+      calState = null;
+      rerender();
+    });
+    drawer.querySelector('[data-cal-act="copy-json"]')?.addEventListener('click', () => {
+      const json = buildScaleJson(cs);
+      navigator.clipboard?.writeText(json).catch(() => {});
+      const out = drawer.querySelector('#cal-json-out');
+      if (out) out.textContent = `// Copied to clipboard!\n${json}`;
+    });
+    drawer.querySelector('#cal-opacity')?.addEventListener('input', (e) => {
+      cs.opacity = Number(e.target.value);
+      drawer.querySelectorAll('.cal-sprite').forEach((el) => { el.style.opacity = String(cs.opacity); });
+    });
+    drawer.querySelector('#cal-surv-h')?.addEventListener('input', (e) => {
+      cs.survivorH = Number(e.target.value);
+      const valEl = drawer.querySelector('#cal-surv-val');
+      if (valEl) valEl.textContent = `${cs.survivorH}px`;
+      const sp = drawer.querySelector('[data-cal-drag="survivor"]');
+      if (sp) {
+        sp.style.height = `${cs.survivorH}px`;
+        const tag = sp.querySelector('.cal-tag');
+        if (tag) tag.textContent = `SURVIVOR (${cs.survivorH}px)`;
+      }
+    });
+    drawer.querySelectorAll('[data-cal-vis]').forEach((chk) => {
+      chk.addEventListener('change', (e) => { cs.visible[chk.dataset.calVis] = Boolean(e.target.checked); rerender(); });
+    });
+    drawer.querySelectorAll('[data-cal-width]').forEach((rng) => {
+      rng.addEventListener('input', (e) => {
+        const vid = rng.dataset.calWidth;
+        cs.widths[vid] = Number(e.target.value);
+        const valEl = drawer.querySelector(`[data-cal-val="${vid}"]`);
+        if (valEl) valEl.textContent = `${cs.widths[vid]}px (${(cs.widths[vid] / 100).toFixed(2)}m)`;
+        const sp = drawer.querySelector(`[data-cal-drag="${vid}"]`);
+        if (sp) {
+          sp.style.width = `${Math.round(cs.widths[vid] * cs.scaleFactor)}px`;
+          const tag = sp.querySelector('.cal-tag');
+          if (tag) tag.textContent = `${VEHICLES[vid].name} (${cs.widths[vid]}px)`;
+        }
+        const out = drawer.querySelector('#cal-json-out');
+        if (out) out.textContent = buildScaleJson(cs);
+      });
+    });
+    drawer.querySelectorAll('[data-cal-drag]').forEach((el) => {
+      el.addEventListener('pointerdown', (e) => {
+        const id = el.dataset.calDrag;
+        cs.zOrder = [...cs.zOrder.filter((k) => k !== id), id];
+        el.style.zIndex = String(10 + cs.zOrder.length);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = cs.xs[id] || 0;
+        const origY = cs.ys[id] || 0;
+        el.setPointerCapture?.(e.pointerId);
+        const onMove = (ev) => {
+          cs.xs[id] = Math.round(origX + (ev.clientX - startX));
+          cs.ys[id] = Math.round(origY - (ev.clientY - startY));
+          el.style.left = `${cs.xs[id]}px`;
+          el.style.bottom = `${26 + cs.ys[id]}px`;
+        };
+        const onUp = () => {
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+        };
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      });
+    });
   } else {
-    startPreviewAnimations(drawer, state);
+    drawer.querySelector('#dev-preview-vehicle')?.addEventListener('change', (e) => {
+      dispatch({ type: 'devSetPreviewVehicle', vehicleId: e.target.value });
+    });
+    startPreviewAnimations(drawer, state, previewVehicleId);
   }
 }

@@ -1,4 +1,4 @@
-# Patchwork Mile
+# End of the Road
 
 A discrete-step road survival, 2D grid inventory, weighted barter, vignette-stop, and ratio-locked 1v1 raid simulation built with native ES modules (`<script type="module">`), Canvas 2D, and inline SVG.
 

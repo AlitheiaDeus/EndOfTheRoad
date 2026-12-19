@@ -1,5 +1,5 @@
 /**
- * Core simulation and layout tuning constants for Patchwork Mile.
+ * Core simulation and layout tuning constants for End of the Road.
  * Zero DOM dependencies.
  */
 export const CONFIG = Object.freeze({

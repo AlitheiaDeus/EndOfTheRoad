@@ -173,7 +173,7 @@ export class StageRenderer {
         this.drawVehicle(ctx, w * 0.17, h * 0.79, state.vehicle.id, sky.nightFactor, false);
       }
       if (this.survivorSprite && this.survivorSprite.complete && this.survivorSprite.naturalWidth > 0) {
-        const sh = 60;
+        const sh = 60; // matched to user-calibrated vehicle scales
         const sw = Math.round(sh * (this.survivorSprite.naturalWidth / this.survivorSprite.naturalHeight));
         ctx.drawImage(this.survivorSprite, w * 0.31, h * 0.79 - sh + 4, sw, sh);
       }
@@ -222,8 +222,11 @@ export class StageRenderer {
         // Rolling canopy domes
         return horizonY - (layer === 0 ? 28 : 14) - n * 22;
       }
-      // Dustbowl: stepped mesas & buttes
-      const plateau = h0 > 0.62 ? 26 : h0 > 0.35 ? 10 : 0;
+      // Dustbowl: smooth-edged mesas & buttes (interpolated between h0 and h1 to avoid snapping)
+      const mesa = (v) => (v > 0.62 ? 26 : v > 0.35 ? 10 : 0);
+      const p0 = mesa(h0);
+      const p1 = mesa(h1);
+      const plateau = p0 + (p1 - p0) * smoothT;
       return horizonY - (layer === 0 ? 22 : 10) - plateau - n * 8;
     };
 

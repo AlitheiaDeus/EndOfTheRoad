@@ -48,6 +48,8 @@ const uiState = {
   devOpen: false,
   devTab: 'scene',
   devPreviewHour: 12,
+  devPreviewVehicle: null,
+  devHistory: [],
   devSpec: null,
 };
 
@@ -521,12 +523,37 @@ function dispatch(cmd) {
       uiState.devPreviewHour = Number(cmd.hour ?? 12);
       break;
 
+    case 'devSetPreviewVehicle':
+      uiState.devPreviewVehicle = cmd.vehicleId || null;
+      break;
+
+    case 'devGoBack': {
+      const prev = uiState.devHistory.pop();
+      if (prev) {
+        gameState = prev.state;
+        uiState.devSpec = prev.spec ? { ...prev.spec } : null;
+        uiState.activeModal = prev.activeModal || null;
+        uiState.stopSubView = prev.stopSubView || 'shelter';
+        uiState.menuOpen = false;
+      }
+      break;
+    }
+
     case 'devApplyScene': {
+      uiState.devHistory.push({
+        state: JSON.parse(JSON.stringify(gameState)),
+        spec: uiState.devSpec ? { ...uiState.devSpec } : null,
+        activeModal: uiState.activeModal,
+        stopSubView: uiState.stopSubView,
+      });
+      if (uiState.devHistory.length > 10) uiState.devHistory.shift();
       const built = ENGINE.buildDevScene(cmd.spec || {});
       gameState = built.state;
       uiState.devSpec = { ...(cmd.spec || {}) };
+      uiState.devPreviewVehicle = gameState.vehicle?.id || null;
       uiState.menuOpen = false;
       uiState.activeModal = built.uiOverrides.activeModal;
+      if (cmd.closeDrawer) uiState.devOpen = false;
       uiState.barterPlayerKeys.clear();
       uiState.barterTraderIndices.clear();
       uiState.shelterOfferKeys.clear();
